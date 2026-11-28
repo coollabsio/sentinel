@@ -1981,5 +1981,10 @@ fn dispatch_error(error: CommandDispatchError) -> (StatusCode, &'static str) {
         CommandDispatchError::QueueFull => (StatusCode::SERVICE_UNAVAILABLE, "connection is busy"),
         CommandDispatchError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "command timed out"),
         CommandDispatchError::Duplicate => (StatusCode::CONFLICT, "command is already running"),
+        // The command may have run: like a timeout, the result is unknown.
+        CommandDispatchError::Disconnected => (
+            StatusCode::GATEWAY_TIMEOUT,
+            "connection closed before the result",
+        ),
     }
 }

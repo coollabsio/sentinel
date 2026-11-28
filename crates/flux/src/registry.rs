@@ -30,6 +30,9 @@ pub struct ConnectionRegistry {
 
 struct PendingCommand {
     server_id: String,
+    /// The connection that got the command. Its result cannot come when that
+    /// stream ends.
+    connection_id: String,
     result: oneshot::Sender<CommandResult>,
 }
 
@@ -47,6 +50,8 @@ pub enum CommandDispatchError {
     Timeout,
     #[error("a command with this ID is already running")]
     Duplicate,
+    #[error("the connection closed before the result")]
+    Disconnected,
 }
 
 impl ConnectionRegistry {
@@ -98,14 +103,23 @@ impl ConnectionRegistry {
         true
     }
 
+    /// Called when the stream of a connection ends, also after a newer
+    /// connection replaced it. The commands sent on it get no result, so
+    /// their callers stop waiting now instead of at the timeout.
     pub async fn remove(&self, server_id: &str, connection_id: &str) {
-        let mut connections = self.connections.write().await;
-        if connections
-            .get(server_id)
-            .is_some_and(|connection| connection.info.connection_id == connection_id)
         {
-            connections.remove(server_id);
+            let mut connections = self.connections.write().await;
+            if connections
+                .get(server_id)
+                .is_some_and(|connection| connection.info.connection_id == connection_id)
+            {
+                connections.remove(server_id);
+            }
         }
+        // Dropping the result sender ends the wait in `dispatch`.
+        self.pending.lock().await.retain(|_, command| {
+            command.server_id != server_id || command.connection_id != connection_id
+        });
     }
 
     /// Asks every connected Sentinel to close its stream, so a graceful
@@ -137,6 +151,15 @@ impl ConnectionRegistry {
     ) -> Result<CommandResult, CommandDispatchError> {
         let command_id = command.command_id.clone();
         let (result_sender, result_receiver) = oneshot::channel();
+        // The connection lock is held until the command is pending, so a
+        // stream that ends meanwhile also ends this wait.
+        let connections = self.connections.read().await;
+        let Some(connection) = connections.get(server_id) else {
+            return Err(CommandDispatchError::Offline);
+        };
+        if !connection.info.capabilities.contains(&command.command_type) {
+            return Err(CommandDispatchError::Unsupported);
+        }
         {
             let mut pending = self.pending.lock().await;
             if pending.contains_key(&command_id) {
@@ -146,24 +169,15 @@ impl ConnectionRegistry {
                 command_id.clone(),
                 PendingCommand {
                     server_id: server_id.into(),
+                    connection_id: connection.info.connection_id.clone(),
                     result: result_sender,
                 },
             );
         }
-        let send_result = {
-            let connections = self.connections.read().await;
-            let Some(connection) = connections.get(server_id) else {
-                self.pending.lock().await.remove(&command_id);
-                return Err(CommandDispatchError::Offline);
-            };
-            if !connection.info.capabilities.contains(&command.command_type) {
-                self.pending.lock().await.remove(&command_id);
-                return Err(CommandDispatchError::Unsupported);
-            }
-            connection.sender.try_send(ControlMessage {
-                message: Some(control_message::Message::Command(command)),
-            })
-        };
+        let send_result = connection.sender.try_send(ControlMessage {
+            message: Some(control_message::Message::Command(command)),
+        });
+        drop(connections);
         if let Err(error) = send_result {
             self.pending.lock().await.remove(&command_id);
             return Err(match error {
@@ -173,7 +187,8 @@ impl ConnectionRegistry {
         }
         match tokio::time::timeout(timeout, result_receiver).await {
             Ok(Ok(result)) => Ok(result),
-            _ => {
+            Ok(Err(_)) => Err(CommandDispatchError::Disconnected),
+            Err(_) => {
                 self.pending.lock().await.remove(&command_id);
                 Err(CommandDispatchError::Timeout)
             }
