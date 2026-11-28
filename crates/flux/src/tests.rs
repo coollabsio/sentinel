@@ -2754,3 +2754,86 @@ async fn system_info_route_returns_the_gpu_inventory() {
     );
     server.abort();
 }
+
+#[test]
+fn transfers_serve_a_confined_file_one_time_to_its_node() {
+    let root = std::env::temp_dir().join(format!("flux-transfer-{}", uuid::Uuid::new_v4()));
+    let outside = std::env::temp_dir().join(format!("flux-outside-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(root.join("imports")).unwrap();
+    std::fs::write(root.join("imports/restore"), b"dump").unwrap();
+    std::fs::write(&outside, b"dump").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("imports/link")).unwrap();
+    let transfers = crate::Transfers::default();
+    let sha256 = "a".repeat(64);
+    let register = |transfers: &crate::Transfers, path: &std::path::Path, size: u64| {
+        transfers.register(
+            "transfer-1",
+            "server-1",
+            path.to_str().unwrap(),
+            size,
+            &sha256,
+            Duration::from_secs(60),
+        )
+    };
+    let file = root.join("imports/restore");
+    assert_eq!(
+        register(&transfers, &file, 4),
+        Err(crate::transfer::RegisterError::Disabled)
+    );
+    transfers.set_root(Some(root.clone()));
+    assert!(register(&transfers, &file, 5).is_err());
+    assert!(register(&transfers, &root.join("imports/link"), 4).is_err());
+    assert!(register(&transfers, &root.join("imports/../../etc/passwd"), 4).is_err());
+    assert!(register(&transfers, &root.join("imports"), 4).is_err());
+    register(&transfers, &file, 4).unwrap();
+    assert!(transfers.take("transfer-1", "server-2").is_none());
+    let transfer = transfers.take("transfer-1", "server-1").unwrap();
+    assert_eq!(transfer.size_bytes, 4);
+    assert!(transfers.take("transfer-1", "server-1").is_none());
+    register(&transfers, &file, 4).unwrap();
+    transfers.remove("transfer-1");
+    assert!(transfers.take("transfer-1", "server-1").is_none());
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_file(&outside);
+}
+
+#[tokio::test]
+async fn download_needs_a_credential_that_grants_imports() {
+    use sentinel_protocol::control::v1::agent_server::Agent;
+    let signing_key = SigningKey::from_bytes(&[7; 32]);
+    let verifier = CredentialVerifier::new(
+        "dev-key",
+        signing_key.verifying_key().to_bytes(),
+        "coolify-dev",
+        Duration::from_secs(15 * 60),
+    );
+    let service = AgentService::new(
+        verifier,
+        ConnectionRegistry::default(),
+        EventReporter::new(None, None),
+        "plaintext",
+    );
+    let mut request = tonic::Request::new(sentinel_protocol::control::v1::DownloadRequest {
+        transfer_id: "transfer-1".into(),
+    });
+    let credential = token(&signing_key, "dev-key", "server-1", 15 * 60, -1);
+    request.metadata_mut().insert(
+        "authorization",
+        format!("Bearer {credential}").parse().unwrap(),
+    );
+    let Err(status) = service.download(request).await else {
+        panic!("a download without database.import.v1 must fail");
+    };
+    assert_eq!(status.code(), tonic::Code::PermissionDenied);
+    let Err(status) = service
+        .download(tonic::Request::new(
+            sentinel_protocol::control::v1::DownloadRequest {
+                transfer_id: "transfer-1".into(),
+            },
+        ))
+        .await
+    else {
+        panic!("a download without a credential must fail");
+    };
+    assert_eq!(status.code(), tonic::Code::Unauthenticated);
+}

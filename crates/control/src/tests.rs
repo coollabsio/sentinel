@@ -642,6 +642,7 @@ async fn sends_assignment_request_with_existing_identity_and_protocol_contract()
             "volume.restore.v1",
             "database.dump.v1",
             "database.restore.v1",
+            "database.import.v1",
             "workload.dns_search.v1",
             "workload.files.v1",
             "network.firewall.stack_rules.v1",
@@ -3466,4 +3467,85 @@ fn names_the_refused_field_of_an_invalid_deploy() {
         execution.result.payload,
         Some(command_result::Payload::Error(error)) if error.message == "A ulimit name is invalid."
     ));
+}
+
+fn database_import_request() -> sentinel_protocol::control::v1::DatabaseRestoreRequest {
+    sentinel_protocol::control::v1::DatabaseRestoreRequest {
+        restore_id: "import-1".into(),
+        container_name: "db-1".into(),
+        engine: "postgresql".into(),
+        database: "app".into(),
+        sha256: "a".repeat(64),
+        archive_bytes: 10,
+        transfer_id: "transfer-1".into(),
+        compression: "gzip".into(),
+        format: "sql".into(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn database_import_accepts_only_fixed_compressions_formats_and_one_source() {
+    use crate::database_dump::{validate_import, validate_restore};
+    let request = database_import_request();
+    assert!(validate_import(&request).is_ok());
+    // A restore keeps its old rules: a zstd dump from a URL.
+    assert!(validate_restore(&request).is_err());
+    let restore = sentinel_protocol::control::v1::DatabaseRestoreRequest {
+        url: "https://s3.example/dump".into(),
+        transfer_id: String::new(),
+        compression: String::new(),
+        format: String::new(),
+        ..request.clone()
+    };
+    assert!(validate_restore(&restore).is_ok());
+    assert!(validate_import(&restore).is_ok());
+    let both = sentinel_protocol::control::v1::DatabaseRestoreRequest {
+        url: "https://s3.example/dump".into(),
+        ..request.clone()
+    };
+    assert!(validate_import(&both).is_err());
+    for (engine, format, database, valid) in [
+        ("mysql", "dump", "app", false),
+        ("mysql", "sql", "", true),
+        ("mariadb", "sql", "app", true),
+        ("mongodb", "sql", "", false),
+        ("mongodb", "dump", "", true),
+        ("redis", "dump", "", true),
+        ("postgresql", "dump", "", false),
+        ("postgresql", "sql", "", true),
+    ] {
+        let candidate = sentinel_protocol::control::v1::DatabaseRestoreRequest {
+            engine: engine.into(),
+            format: format.into(),
+            database: database.into(),
+            ..request.clone()
+        };
+        assert_eq!(
+            validate_import(&candidate).is_ok(),
+            valid,
+            "{engine} {format}"
+        );
+    }
+    let bzip = sentinel_protocol::control::v1::DatabaseRestoreRequest {
+        compression: "bzip2".into(),
+        ..request.clone()
+    };
+    assert!(validate_import(&bzip).is_err());
+    let bad_transfer = sentinel_protocol::control::v1::DatabaseRestoreRequest {
+        transfer_id: "../x".into(),
+        ..request
+    };
+    assert!(validate_import(&bad_transfer).is_err());
+}
+
+#[test]
+fn database_restore_leftovers_are_deleted_at_start() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("var/lib/coolify/database-restores");
+    std::fs::create_dir_all(directory.join("keep")).unwrap();
+    std::fs::write(directory.join("old.download"), b"x").unwrap();
+    crate::database_dump::remove_leftovers(root.path());
+    assert!(!directory.join("old.download").exists());
+    assert!(directory.join("keep").is_dir());
 }

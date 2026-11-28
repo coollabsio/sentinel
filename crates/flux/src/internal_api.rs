@@ -814,6 +814,15 @@ pub async fn serve(
             "/v1/commands/database.restore",
             post(database::database_restore),
         )
+        .route(
+            "/v1/commands/database.import",
+            post(database::database_import),
+        )
+        .route("/v1/transfers", post(database::transfer_register))
+        .route(
+            "/v1/transfers/{transfer_id}",
+            axum::routing::delete(database::transfer_delete),
+        )
         .route("/v1/commands/workload.exec", post(exec::workload_exec))
         .route("/v1/terminals", post(exec::terminal_open))
         .route(

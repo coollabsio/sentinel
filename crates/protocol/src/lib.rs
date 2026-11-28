@@ -149,8 +149,15 @@ pub const CAPABILITY_VOLUME_RESTORE: &str = "volume.restore.v1";
 pub const CAPABILITY_DATABASE_DUMP: &str = "database.dump.v1";
 /// Restores a database dump from a presigned URL (decision 0010).
 pub const CAPABILITY_DATABASE_RESTORE: &str = "database.restore.v1";
-pub const DATABASE_CAPABILITIES: [&str; 2] =
-    [CAPABILITY_DATABASE_DUMP, CAPABILITY_DATABASE_RESTORE];
+/// Imports an uploaded file or an S3 object with a chosen compression and
+/// format (decision 0034). The download of an upload comes from Flux
+/// (`Agent.Download`).
+pub const CAPABILITY_DATABASE_IMPORT: &str = "database.import.v1";
+pub const DATABASE_CAPABILITIES: [&str; 3] = [
+    CAPABILITY_DATABASE_DUMP,
+    CAPABILITY_DATABASE_RESTORE,
+    CAPABILITY_DATABASE_IMPORT,
+];
 /// `workload.deploy.v1` accepts `secrets`, mounted as files at
 /// `/run/secrets/<key>`, and `workload.lifecycle.v1` with `remove` deletes the
 /// secrets of the container (decision 0008). Not a command: an older Sentinel
@@ -398,6 +405,9 @@ pub mod control {
                     )
                     .field("sha256", &self.sha256)
                     .field("archive_bytes", &self.archive_bytes)
+                    .field("compression", &self.compression)
+                    .field("format", &self.format)
+                    .field("transfer_id", &self.transfer_id)
                     .finish()
             }
         }

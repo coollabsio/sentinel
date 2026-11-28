@@ -112,7 +112,7 @@ fn image_size(podman: &Path, image: &str) -> Option<u64> {
 
 /// The free bytes of the file system of `path`: the disk with the longest
 /// mount point that contains it.
-fn available_bytes(path: &Path) -> Option<u64> {
+pub(crate) fn available_bytes(path: &Path) -> Option<u64> {
     sysinfo::Disks::new_with_refreshed_list()
         .list()
         .iter()
@@ -134,7 +134,7 @@ fn ensure_free_space(image_bytes: u64, available_bytes: u64) -> Result<(), Strin
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn human_bytes(bytes: u64) -> String {
+pub(crate) fn human_bytes(bytes: u64) -> String {
     const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
     const MIB: f64 = 1024.0 * 1024.0;
     if bytes as f64 >= GIB {

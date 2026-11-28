@@ -3,12 +3,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::Stream;
-use sentinel_protocol::CAPABILITY_WORKLOAD_RECONCILE;
 use sentinel_protocol::control::v1::agent_message;
 use sentinel_protocol::control::v1::agent_server::Agent;
 use sentinel_protocol::control::v1::{
-    AgentMessage, ControlMessage, EventAck, Welcome, control_message,
+    AgentMessage, ControlMessage, DownloadChunk, DownloadRequest, EventAck, Welcome,
+    control_message,
 };
+use sentinel_protocol::{CAPABILITY_DATABASE_IMPORT, CAPABILITY_WORKLOAD_RECONCILE};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -21,6 +22,8 @@ use crate::{
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
+/// The size of a `DownloadChunk`.
+const DOWNLOAD_CHUNK_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone)]
 pub struct AgentService {
@@ -55,6 +58,45 @@ impl AgentService {
 #[tonic::async_trait]
 impl Agent for AgentService {
     type StreamStream = Pin<Box<dyn Stream<Item = Result<ControlMessage, Status>> + Send>>;
+    type DownloadStream = Pin<Box<dyn Stream<Item = Result<DownloadChunk, Status>> + Send>>;
+
+    /// Serves a transfer one time to the Node that it names (decision 0034).
+    /// A transfer of another Node is "not found", so a Node learns nothing
+    /// about the transfers of other Nodes.
+    async fn download(
+        &self,
+        request: Request<DownloadRequest>,
+    ) -> Result<Response<Self::DownloadStream>, Status> {
+        let credential = bearer_token(request.metadata())
+            .ok_or_else(|| Status::unauthenticated("missing credential"))?;
+        let claims = self
+            .verifier
+            .verify(credential)
+            .map_err(|_| Status::unauthenticated("invalid credential"))?;
+        if !claims
+            .capabilities
+            .iter()
+            .any(|capability| capability == CAPABILITY_DATABASE_IMPORT)
+        {
+            return Err(Status::permission_denied(
+                "the credential does not grant downloads",
+            ));
+        }
+        let transfer_id = request.into_inner().transfer_id;
+        let transfer = self
+            .registry
+            .transfers()
+            .take(&transfer_id, &claims.subject)
+            .ok_or_else(|| Status::not_found("the transfer does not exist"))?;
+        let file = std::fs::File::open(&transfer.path)
+            .map_err(|_| Status::not_found("the transfer does not exist"))?;
+        tracing::info!(%transfer_id, server_id = %claims.subject, "a file transfer started");
+        let (sender, receiver) = mpsc::channel(4);
+        tokio::task::spawn_blocking(move || {
+            send_file(file, transfer.size_bytes, &sender);
+        });
+        Ok(Response::new(Box::pin(ReceiverStream::new(receiver))))
+    }
 
     async fn stream(
         &self,
@@ -226,6 +268,31 @@ impl Agent for AgentService {
         Ok(Response::new(Box::pin(
             ReceiverStream::new(receiver).map(Ok),
         )))
+    }
+}
+
+/// Sends `size_bytes` of `file` in chunks. Stops when the receiver closes.
+fn send_file(
+    file: std::fs::File,
+    size_bytes: u64,
+    sender: &mpsc::Sender<Result<DownloadChunk, Status>>,
+) {
+    use std::io::Read;
+    let mut file = file.take(size_bytes);
+    loop {
+        let mut data = vec![0; DOWNLOAD_CHUNK_BYTES];
+        let read = match file.read(&mut data) {
+            Ok(0) => return,
+            Ok(read) => read,
+            Err(_) => {
+                let _ = sender.blocking_send(Err(Status::internal("the file could not be read")));
+                return;
+            }
+        };
+        data.truncate(read);
+        if sender.blocking_send(Ok(DownloadChunk { data })).is_err() {
+            return;
+        }
     }
 }
 

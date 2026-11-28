@@ -60,6 +60,51 @@ static RUNTIME_EVENT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeWatcherGuard(watch::Sender<bool>);
 
+/// The channel and the credential of the current Flux connection. A database
+/// import downloads its file with `Agent.Download` on it (decision 0034).
+#[derive(Clone)]
+pub(crate) struct FluxLink {
+    pub(crate) channel: tonic::transport::Channel,
+    pub(crate) credential: String,
+}
+
+static FLUX_LINK: std::sync::Mutex<Option<(u64, FluxLink)>> = std::sync::Mutex::new(None);
+static FLUX_LINK_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// The current Flux connection, if Sentinel is connected.
+pub(crate) fn current_flux_link() -> Option<FluxLink> {
+    FLUX_LINK
+        .lock()
+        .ok()?
+        .as_ref()
+        .map(|(_, link)| link.clone())
+}
+
+/// Clears the link of its connection when the connection ends.
+struct FluxLinkGuard(u64);
+
+impl FluxLinkGuard {
+    fn set(link: FluxLink) -> Self {
+        let generation = FLUX_LINK_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
+        if let Ok(mut current) = FLUX_LINK.lock() {
+            *current = Some((generation, link));
+        }
+        Self(generation)
+    }
+}
+
+impl Drop for FluxLinkGuard {
+    fn drop(&mut self) {
+        if let Ok(mut current) = FLUX_LINK.lock()
+            && current
+                .as_ref()
+                .is_some_and(|(generation, _)| *generation == self.0)
+        {
+            *current = None;
+        }
+    }
+}
+
 impl Drop for RuntimeWatcherGuard {
     fn drop(&mut self) {
         let _ = self.0.send(true);
@@ -122,6 +167,7 @@ pub async fn connect(
         _ = shutdown.changed() => return Ok(()),
         result = connect_endpoint(assignment.flux_url(), &control_tls) => result?,
     };
+    let link_channel = channel.clone();
     let mut client = sentinel_protocol::control::v1::agent_client::AgentClient::new(channel)
         .max_decoding_message_size(MESSAGE_LIMIT)
         .max_encoding_message_size(MESSAGE_LIMIT);
@@ -192,6 +238,10 @@ pub async fn connect(
         return Err(FluxConnectionError::Handshake);
     }
     tracing::info!(connection_id = %welcome.connection_id, protocol_version = welcome.protocol_version, transport = ?transport, "Sentinel connected to Flux");
+    let _flux_link = FluxLinkGuard::set(FluxLink {
+        channel: link_channel,
+        credential: assignment.credential().to_string(),
+    });
     let interval =
         Duration::from_secs(u64::from(welcome.heartbeat_interval_seconds).clamp(10, 120));
     let mut ticker = tokio::time::interval(interval);

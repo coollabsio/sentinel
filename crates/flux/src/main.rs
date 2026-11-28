@@ -51,6 +51,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("FLUX_INTERNAL_TOKEN").ok(),
     );
     let registry = ConnectionRegistry::default();
+    // The uploads that Coolify registers for `Agent.Download` (decision 0034).
+    registry
+        .transfers()
+        .set_root(optional("FLUX_TRANSFER_ROOT").map(PathBuf::from));
     let transport = if tls_config.is_some() {
         "tls"
     } else {

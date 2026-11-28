@@ -4,6 +4,19 @@ package coolify.sentinel.control.v1;
 
 service Agent {
   rpc Stream(stream AgentMessage) returns (stream ControlMessage);
+  // Serves the file of a transfer that Coolify registered on the internal API
+  // of Flux (decision 0034). The credential must grant `database.import.v1`
+  // and name the Node of the transfer. A transfer is served one time.
+  rpc Download(DownloadRequest) returns (stream DownloadChunk);
+}
+
+message DownloadRequest {
+  string transfer_id = 1;
+}
+
+// At most 1 MiB.
+message DownloadChunk {
+  bytes data = 1;
 }
 
 message AgentMessage {
@@ -1170,6 +1183,10 @@ message DatabaseDumpRequest {
 // SHA-256, and streams it through `zstd -d` into the fixed restore command of
 // the engine. The result is a `VolumeRestoreResult`. Never journaled: the
 // request holds a presigned URL.
+//
+// `database.import.v1` (decision 0034) uses the same message with
+// `compression`, `format`, and `transfer_id`: it imports an uploaded file from
+// Flux or a file in S3. Each compression and format gives a fixed command.
 message DatabaseRestoreRequest {
   // 1 to 64 ASCII letters, digits or `-`.
   string restore_id = 1;
@@ -1183,6 +1200,15 @@ message DatabaseRestoreRequest {
   string sha256 = 6;
   // The size of the archive; 0 when unknown.
   uint64 archive_bytes = 7;
+  // `database.import.v1` only: "none", "gzip" or "zstd". Empty is "zstd".
+  string compression = 8;
+  // `database.import.v1` only: "dump" (the restore command of
+  // `database.dump.v1`) or "sql" (`psql`, `mysql` or `mariadb`). Empty is
+  // "dump".
+  string format = 9;
+  // `database.import.v1` only: a transfer of Flux, downloaded with
+  // `Agent.Download`. Then `url` is empty.
+  string transfer_id = 10;
 }
 
 message CommandError {

@@ -26,6 +26,7 @@ pub struct ConnectionRegistry {
     connections: Arc<RwLock<HashMap<String, Connection>>>,
     pending: Arc<Mutex<HashMap<String, PendingCommand>>>,
     terminals: crate::terminal::TerminalSessions,
+    transfers: crate::transfer::Transfers,
 }
 
 struct PendingCommand {
@@ -197,6 +198,11 @@ impl ConnectionRegistry {
 
     pub fn terminals(&self) -> &crate::terminal::TerminalSessions {
         &self.terminals
+    }
+
+    /// The one-time file transfers of `Agent.Download` (decision 0034).
+    pub fn transfers(&self) -> &crate::transfer::Transfers {
+        &self.transfers
     }
 
     /// Sends a non-command message, such as a terminal frame, to the current

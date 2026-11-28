@@ -1,15 +1,19 @@
-//! Database dumps to S3 and restores from S3 (decision 0010).
+//! Database dumps to S3, restores from S3 (decision 0010), and imports of
+//! uploaded files (decision 0034).
 //!
 //! `database.dump.v1` runs the fixed dump command of an engine in a workload
 //! container and uploads its output like a volume backup. `database.restore.v1`
 //! downloads a dump, checks it, and streams it into the fixed restore command
-//! of the engine. A request names the engine and the database, never a
-//! command; the commands read the credentials from the environment and the
-//! secret files of the container, so no credential passes through Sentinel.
+//! of the engine. `database.import.v1` also accepts a gzip or an uncompressed
+//! file, an SQL file for `psql`, `mysql` or `mariadb`, and a download from
+//! Flux (`Agent.Download`). A request names the engine, the database, the
+//! compression, and the format, never a command; the commands read the
+//! credentials from the environment and the secret files of the container,
+//! so no credential passes through Sentinel.
 
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -26,8 +30,13 @@ use crate::volume_backup::{
     valid_id, valid_part_urls, valid_sha256, valid_url,
 };
 
-/// Dumps wait in this directory until their checksum is verified.
-const RESTORE_DIRECTORY: &str = "/var/lib/coolify/database-restores";
+/// Dumps wait in this directory until their checksum is verified, relative to
+/// the root of the host.
+const RESTORE_DIRECTORY: &str = "var/lib/coolify/database-restores";
+/// The free space that stays on the file system of the restore directory.
+const RESTORE_RESERVE_BYTES: u64 = 1024 * 1024 * 1024;
+/// The largest `DownloadChunk` that Sentinel accepts from Flux.
+const DOWNLOAD_MESSAGE_LIMIT: usize = 2 * 1024 * 1024;
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// The part size doubles every this many parts, so a small dump uses small
 /// parts and the S3 limit of 10000 parts still holds about 970 GiB.
@@ -48,6 +57,9 @@ const POSTGRES_DUMP_ALL: &str = r#"exec pg_dumpall --clean --if-exists --usernam
 const POSTGRES_RESTORE: &str = r#"createdb --username="$user" "$1" 2>/dev/null || true
 exec pg_restore --clean --if-exists --no-acl --no-owner --username="$user" --dbname="$1""#;
 const POSTGRES_RESTORE_ALL: &str = r#"exec psql --quiet --username="$user" --dbname=postgres"#;
+/// An SQL file of one database. It stops at the first error, like v4.
+const POSTGRES_SQL: &str = r#"createdb --username="$user" "$1" 2>/dev/null || true
+exec psql --quiet -v ON_ERROR_STOP=1 --username="$user" --dbname="$1""#;
 
 const MYSQL: &str = r#"set -e
 MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
@@ -187,6 +199,98 @@ impl Engine {
         };
         (script, arguments)
     }
+
+    /// The `sh -c` script and its arguments of an SQL file. Only Postgres,
+    /// MySQL, and MariaDB accept SQL.
+    fn sql_script(self, database: &str) -> (String, Vec<String>) {
+        let all = database.is_empty();
+        let mysql = |prefix: &str, client: &str| {
+            if all {
+                format!("{SECRET}{prefix}exec {client} --user=root")
+            } else {
+                format!(
+                    "{SECRET}{prefix}{client} --user=root -e \"CREATE DATABASE IF NOT EXISTS \\`$1\\`\"\nexec {client} --user=root \"$1\""
+                )
+            }
+        };
+        let script = match self {
+            Self::Postgresql if all => format!("{SECRET}{POSTGRES}{POSTGRES_RESTORE_ALL}"),
+            Self::Postgresql => format!("{SECRET}{POSTGRES}{POSTGRES_SQL}"),
+            Self::Mysql => mysql(MYSQL, "mysql"),
+            Self::Mariadb => mysql(MARIADB, "mariadb"),
+            Self::Mongodb | Self::Redis | Self::Keydb | Self::Dragonfly => {
+                return self.script(true, database);
+            }
+        };
+        let arguments = if all {
+            Vec::new()
+        } else {
+            vec![database.to_string()]
+        };
+        (script, arguments)
+    }
+
+    /// Whether the engine accepts a file of `format`.
+    fn accepts(self, format: Format) -> bool {
+        match self {
+            Self::Postgresql => true,
+            Self::Mysql | Self::Mariadb => format == Format::Sql,
+            Self::Mongodb | Self::Redis | Self::Keydb | Self::Dragonfly => format == Format::Dump,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Compression {
+    None,
+    Gzip,
+    Zstd,
+}
+
+impl Compression {
+    fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "none" => Self::None,
+            "gzip" => Self::Gzip,
+            "" | "zstd" => Self::Zstd,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Format {
+    /// The restore command of `database.dump.v1`.
+    Dump,
+    /// `psql`, `mysql` or `mariadb`.
+    Sql,
+}
+
+impl Format {
+    fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "" | "dump" => Self::Dump,
+            "sql" => Self::Sql,
+            _ => return None,
+        })
+    }
+}
+
+/// Where the archive comes from.
+#[derive(Clone)]
+enum Source {
+    /// A presigned GetObject URL.
+    Url(String),
+    /// A one-time transfer of Flux.
+    Transfer(String),
+}
+
+/// A validated restore or import.
+struct Plan {
+    engine: Engine,
+    compression: Compression,
+    format: Format,
+    source: Source,
 }
 
 fn valid_database(value: &str) -> bool {
@@ -220,17 +324,89 @@ pub(crate) fn validate_dump(request: &DatabaseDumpRequest) -> Result<(), String>
 }
 
 pub(crate) fn validate_restore(request: &DatabaseRestoreRequest) -> Result<(), String> {
+    plan(request, false).map(|_| ())
+}
+
+pub(crate) fn validate_import(request: &DatabaseRestoreRequest) -> Result<(), String> {
+    plan(request, true).map(|_| ())
+}
+
+/// Validates a `database.restore.v1` request, or a `database.import.v1`
+/// request when `import` is set.
+fn plan(request: &DatabaseRestoreRequest, import: bool) -> Result<Plan, String> {
     if !valid_id(&request.restore_id) {
         return Err("The restore ID is invalid.".into());
     }
-    validate_target(&request.container_name, &request.engine, &request.database)?;
-    if !valid_url(&request.url) {
-        return Err("The download URL is invalid.".into());
-    }
+    let engine = validate_target(&request.container_name, &request.engine, &request.database)?;
     if !valid_sha256(&request.sha256) {
         return Err("The checksum is invalid.".into());
     }
-    Ok(())
+    let compression =
+        Compression::parse(&request.compression).ok_or("The compression is not supported.")?;
+    let format = Format::parse(&request.format).ok_or("The file format is not supported.")?;
+    let source = if import {
+        match (request.url.is_empty(), request.transfer_id.is_empty()) {
+            (false, true) if valid_url(&request.url) => Source::Url(request.url.clone()),
+            (false, true) => return Err("The download URL is invalid.".into()),
+            (true, false) if valid_id(&request.transfer_id) => {
+                Source::Transfer(request.transfer_id.clone())
+            }
+            (true, false) => return Err("The transfer ID is invalid.".into()),
+            _ => return Err("An import needs a download URL or a transfer, not both.".into()),
+        }
+    } else {
+        if !request.transfer_id.is_empty()
+            || compression != Compression::Zstd
+            || format != Format::Dump
+        {
+            return Err(
+                "A restore accepts only a zstd dump from a URL. An import needs database.import.v1."
+                    .into(),
+            );
+        }
+        if !valid_url(&request.url) {
+            return Err("The download URL is invalid.".into());
+        }
+        Source::Url(request.url.clone())
+    };
+    if !engine.accepts(format) {
+        return Err("The database engine does not accept this file format.".into());
+    }
+    if import
+        && engine == Engine::Postgresql
+        && format == Format::Dump
+        && request.database.is_empty()
+    {
+        return Err("A Postgres dump needs the name of its database.".into());
+    }
+    Ok(Plan {
+        engine,
+        compression,
+        format,
+        source,
+    })
+}
+
+/// Deletes the archives that an earlier Sentinel process left. No restore
+/// runs when Sentinel starts.
+pub(crate) fn remove_leftovers(root: &Path) {
+    let Ok(entries) = std::fs::read_dir(root.join(RESTORE_DIRECTORY)) else {
+        return;
+    };
+    let mut removed = 0usize;
+    for entry in entries.flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_file())
+            && std::fs::remove_file(entry.path()).is_ok()
+        {
+            removed += 1;
+        }
+    }
+    if removed > 0 {
+        tracing::info!(
+            removed,
+            "Sentinel deleted the database archives of an earlier process"
+        );
+    }
 }
 
 /// The ID of a running workload container: it carries `coolify.managed=true`
@@ -313,33 +489,43 @@ pub(crate) fn dump(
     )
 }
 
+/// Runs `database.restore.v1`, or `database.import.v1` when `import` is set.
 pub(crate) fn restore(
     podman: &Path,
     request: &DatabaseRestoreRequest,
+    import: bool,
 ) -> Result<VolumeRestoreResult, String> {
-    validate_restore(request)?;
-    let engine = validate_target(&request.container_name, &request.engine, &request.database)?;
+    let Plan {
+        engine,
+        compression,
+        format,
+        source,
+    } = plan(request, import)?;
     let podman = podman.to_path_buf();
     let container = request.container_name.clone();
     let database = request.database.clone();
-    let url = request.url.clone();
     let sha256 = request.sha256.clone();
     let archive_bytes = request.archive_bytes;
-    let file = PathBuf::from(RESTORE_DIRECTORY).join(format!("{}.zst", request.restore_id));
+    let file = Path::new("/")
+        .join(RESTORE_DIRECTORY)
+        .join(format!("{}.download", request.restore_id));
     start_or_poll_restore(
         &request.restore_id,
         format!(
-            "database {container} {} {database} {sha256}",
+            "database {container} {} {database} {sha256} {compression:?} {format:?}",
             request.engine
         ),
         archive_bytes,
         move || {
             let id = running_workload(&podman, &container)?;
             Ok(Box::new(move |shared: &SharedRestore| {
-                let outcome = download_to_file(&url, &sha256, archive_bytes, &file, shared)
+                let outcome = download_to_file(&source, &sha256, archive_bytes, &file, shared)
                     .and_then(|()| {
-                        let (script, arguments) = engine.script(true, &database);
-                        apply(&podman, &id, &script, &arguments, &file)
+                        let (script, arguments) = match format {
+                            Format::Dump => engine.script(true, &database),
+                            Format::Sql => engine.sql_script(&database),
+                        };
+                        apply(&podman, &id, &script, &arguments, &file, compression)
                     });
                 let _ = std::fs::remove_file(&file);
                 outcome
@@ -348,10 +534,29 @@ pub(crate) fn restore(
     )
 }
 
+/// Refuses a download that does not fit with 1 GiB that stays free.
+fn ensure_free_space(directory: &Path, archive_bytes: u64) -> Result<(), String> {
+    if archive_bytes == 0 {
+        return Ok(());
+    }
+    let Some(available) = crate::image_transfer::available_bytes(directory) else {
+        return Ok(());
+    };
+    let needed = archive_bytes.saturating_add(RESTORE_RESERVE_BYTES);
+    if available >= needed {
+        return Ok(());
+    }
+    Err(format!(
+        "The Node has {} free, but the file needs {} (its size and 1 GiB that stays free). Free disk space, then try again.",
+        crate::image_transfer::human_bytes(available),
+        crate::image_transfer::human_bytes(needed)
+    ))
+}
+
 /// Downloads the archive to `file` and checks its size and SHA-256, so a
 /// wrong or damaged archive never reaches the database.
 fn download_to_file(
-    url: &str,
+    source: &Source,
     sha256: &str,
     archive_bytes: u64,
     file: &Path,
@@ -360,6 +565,7 @@ fn download_to_file(
     let directory = file.parent().ok_or("The restore directory is invalid.")?;
     std::fs::create_dir_all(directory)
         .map_err(|_| "The restore directory could not be created.".to_string())?;
+    ensure_free_space(directory, archive_bytes)?;
     let mut output = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
@@ -369,28 +575,45 @@ fn download_to_file(
         .map_err(|_| "The restore file could not be created.".to_string())?;
     let (runtime, client) = http_client()?;
     let mut hasher = Sha256::new();
-    let done = runtime.block_on(async {
-        let mut response = client.get(url).send().await.map_err(http_error)?;
-        if !response.status().is_success() {
-            return Err(rejected(response, "the download").await);
+    let mut done = 0u64;
+    let mut write = |chunk: &[u8]| -> Result<(), String> {
+        hasher.update(chunk);
+        output
+            .write_all(chunk)
+            .map_err(|_| "The archive could not be written to the Node.".to_string())?;
+        done += chunk.len() as u64;
+        if let Ok(mut restore) = shared.lock() {
+            restore.bytes_done = done;
         }
-        if let Some(length) = response.content_length()
-            && let Ok(mut restore) = shared.lock()
-        {
-            restore.bytes_total = length;
-        }
-        let mut done = 0u64;
-        while let Some(chunk) = response.chunk().await.map_err(http_error)? {
-            hasher.update(&chunk);
-            output
-                .write_all(&chunk)
-                .map_err(|_| "The archive could not be written to the Node.".to_string())?;
-            done += chunk.len() as u64;
-            if let Ok(mut restore) = shared.lock() {
-                restore.bytes_done = done;
+        Ok(())
+    };
+    runtime.block_on(async {
+        match source {
+            Source::Url(url) => {
+                let mut response = client.get(url).send().await.map_err(http_error)?;
+                if !response.status().is_success() {
+                    return Err(rejected(response, "the download").await);
+                }
+                if let Some(length) = response.content_length()
+                    && let Ok(mut restore) = shared.lock()
+                {
+                    restore.bytes_total = length;
+                }
+                while let Some(chunk) = response.chunk().await.map_err(http_error)? {
+                    write(&chunk)?;
+                }
+                Ok(())
+            }
+            Source::Transfer(transfer_id) => {
+                let mut stream = flux_download(transfer_id).await?;
+                while let Some(chunk) = stream.message().await.map_err(|status| {
+                    format!("The download from Flux failed: {}", status.message())
+                })? {
+                    write(&chunk.data)?;
+                }
+                Ok(())
             }
         }
-        Ok(done)
     })?;
     output
         .sync_all()
@@ -406,51 +629,103 @@ fn download_to_file(
     Ok(())
 }
 
-/// Streams `zstd -d` of the archive into the restore command in the container.
+/// Opens the stream of a Flux transfer on the current connection.
+async fn flux_download(
+    transfer_id: &str,
+) -> Result<tonic::Streaming<sentinel_protocol::control::v1::DownloadChunk>, String> {
+    let link = crate::connection::current_flux_link()
+        .ok_or_else(|| "Sentinel is not connected to Flux.".to_string())?;
+    let mut client = sentinel_protocol::control::v1::agent_client::AgentClient::new(link.channel)
+        .max_decoding_message_size(DOWNLOAD_MESSAGE_LIMIT);
+    let mut request = tonic::Request::new(sentinel_protocol::control::v1::DownloadRequest {
+        transfer_id: transfer_id.to_string(),
+    });
+    let authorization =
+        tonic::metadata::MetadataValue::try_from(format!("Bearer {}", link.credential))
+            .map_err(|_| "The Flux credential is invalid.".to_string())?;
+    request
+        .metadata_mut()
+        .insert("authorization", authorization);
+    client
+        .download(request)
+        .await
+        .map(tonic::Response::into_inner)
+        .map_err(|status| format!("Flux refused the download: {}", status.message()))
+}
+
+/// The program that decompresses the archive to its stdout, if any.
+fn decompressor(compression: Compression, file: &Path) -> Option<(Command, &'static str)> {
+    let (program, arguments): (&'static str, &[&str]) = match compression {
+        Compression::None => return None,
+        Compression::Gzip => ("gzip", &["-d", "-c"]),
+        Compression::Zstd => ("zstd", &["-d", "-q", "-c"]),
+    };
+    let mut command = Command::new(program);
+    command.args(arguments).arg(file);
+    Some((command, program))
+}
+
+/// Streams the archive, decompressed by `compression`, into the restore
+/// command in the container.
 fn apply(
     podman: &Path,
     id: &str,
     script: &str,
     arguments: &[String],
     file: &Path,
+    compression: Compression,
 ) -> Result<(), String> {
-    let mut zstd = spawn(
-        Command::new("zstd")
-            .args(["-d", "-q", "-c"])
-            .arg(file)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped()),
-        "zstd",
-    )?;
-    let zstd_errors = drain(zstd.stderr.take());
-    let Some(archive) = zstd.stdout.take() else {
-        kill(&mut zstd);
-        return Err("zstd could not be started.".into());
+    let (mut decompress, input) = match decompressor(compression, file) {
+        Some((mut command, program)) => {
+            let mut child = spawn(
+                command
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped()),
+                program,
+            )?;
+            let errors = drain(child.stderr.take());
+            let Some(archive) = child.stdout.take() else {
+                kill(&mut child);
+                return Err(format!("{program} could not be started."));
+            };
+            (Some((child, errors, program)), Stdio::from(archive))
+        }
+        None => (
+            None,
+            Stdio::from(
+                std::fs::File::open(file)
+                    .map_err(|_| "The archive could not be read.".to_string())?,
+            ),
+        ),
     };
     let mut restore = match spawn(
         Command::new(podman)
             .args(["exec", "-i", id, "sh", "-c", script, "sh"])
             .args(arguments)
-            .stdin(Stdio::from(archive))
+            .stdin(input)
             .stdout(Stdio::null())
             .stderr(Stdio::piped()),
         "podman",
     ) {
         Ok(restore) => restore,
         Err(error) => {
-            kill(&mut zstd);
+            if let Some((child, _, _)) = decompress.as_mut() {
+                kill(child);
+            }
             return Err(error);
         }
     };
     let restore_errors = drain(restore.stderr.take());
     let restore_status = restore.wait();
-    let zstd_status = zstd.wait();
-    let restore_errors = restore_errors.join().unwrap_or_default();
-    let zstd_errors = zstd_errors.join().unwrap_or_default();
-    if !zstd_status.is_ok_and(|status| status.success()) {
-        return Err(format!("zstd failed: {zstd_errors}"));
+    if let Some((mut child, errors, program)) = decompress {
+        let status = child.wait();
+        let errors = errors.join().unwrap_or_default();
+        if !status.is_ok_and(|status| status.success()) {
+            return Err(format!("{program} failed: {errors}"));
+        }
     }
+    let restore_errors = restore_errors.join().unwrap_or_default();
     if !restore_status.is_ok_and(|status| status.success()) {
         return Err(format!("The restore command failed: {restore_errors}"));
     }
