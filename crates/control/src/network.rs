@@ -556,6 +556,104 @@ pub(crate) fn local_ports_loaded(root: &Path) -> bool {
             .is_ok_and(|status| status.success())
 }
 
+/// A connection tracking entry of a published port, by its original tuple.
+#[derive(Debug, PartialEq, Eq)]
+struct TrackedConnection {
+    source: String,
+    destination: String,
+    source_port: String,
+    destination_port: String,
+}
+
+/// The entries of `conntrack -L` for one published port that still translate
+/// to another address than `destination_ip`. A NAT binding is stored with
+/// the entry, so a new connection with the source port of such an entry keeps
+/// the older destination until the entry ends (120 s for an unanswered TCP
+/// connection). A TCP entry goes only while it has no reply, so a working
+/// connection to the older destination is not cut. A UDP entry goes also
+/// with a reply, because a client that keeps sending would never leave the
+/// older destination.
+fn stale_port_entries(
+    listing: &str,
+    protocol: &str,
+    destination_ip: &str,
+) -> Vec<TrackedConnection> {
+    listing
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            if words.next() != Some(protocol) {
+                return None;
+            }
+            let mut original = Vec::new();
+            let mut reply_source = None;
+            let mut unreplied = false;
+            for word in line.split_whitespace() {
+                if word == "[UNREPLIED]" {
+                    unreplied = true;
+                } else if let Some((key, value)) = word.split_once('=') {
+                    match key {
+                        "src" | "dst" | "sport" | "dport" if original.len() < 4 => {
+                            original.push(value)
+                        }
+                        "src" if reply_source.is_none() => reply_source = Some(value),
+                        _ => {}
+                    }
+                }
+            }
+            let [source, destination, source_port, destination_port] = original[..] else {
+                return None;
+            };
+            let reply_source = reply_source?;
+            // Not translated, or translated to the current destination.
+            let stale = reply_source != destination
+                && reply_source != destination_ip
+                && (unreplied || protocol == "udp");
+            stale.then(|| TrackedConnection {
+                source: source.into(),
+                destination: destination.into(),
+                source_port: source_port.into(),
+                destination_port: destination_port.into(),
+            })
+        })
+        .collect()
+}
+
+/// Deletes the stale connection tracking entries of the published ports
+/// (`protocol`, `host_port`, current destination) after their rules changed.
+/// Without the `conntrack` tool this does nothing: new source ports still
+/// work, and the entries end by their timeout.
+pub(crate) fn clear_stale_port_entries(ports: &[(&str, u32, &str)]) {
+    for (protocol, host_port, destination_ip) in ports {
+        let port = host_port.to_string();
+        let Ok(listing) = output_with_timeout(
+            Command::new("conntrack").args(["-L", "-p", protocol, "--orig-port-dst", &port]),
+            COMMAND_TIMEOUT,
+        ) else {
+            return;
+        };
+        for entry in stale_port_entries(
+            &String::from_utf8_lossy(&listing.stdout),
+            protocol,
+            destination_ip,
+        ) {
+            run_best_effort(Command::new("conntrack").args([
+                "-D",
+                "-p",
+                protocol,
+                "--orig-src",
+                &entry.source,
+                "--orig-dst",
+                &entry.destination,
+                "--orig-port-src",
+                &entry.source_port,
+                "--orig-port-dst",
+                &entry.destination_port,
+            ]));
+        }
+    }
+}
+
 pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<String, String> {
     if request.revision == 0
         || request.wireguard_port == 0
@@ -1331,6 +1429,19 @@ pub(crate) fn reconcile_firewall(
     atomic_write(&snapshot_path, snapshot.as_bytes(), 0o600)?;
     if root == Path::new("/") {
         activate_firewall(root, &snapshot, request)?;
+        clear_stale_port_entries(
+            &request
+                .published_ports
+                .iter()
+                .map(|port| {
+                    (
+                        port.protocol.as_str(),
+                        port.host_port,
+                        port.destination_ip.as_str(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
         // The new table has no volume or image transfer rules.
         crate::volume_transfer::restore_firewall();
         crate::image_transfer::restore_firewall();

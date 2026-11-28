@@ -167,6 +167,20 @@ impl CommandExecutor {
             return Ok(());
         }
         crate::network::apply_local_ports(&self.network_root, &rendered)?;
+        if self.network_root == std::path::Path::new("/") {
+            crate::network::clear_stale_port_entries(
+                &ports
+                    .iter()
+                    .map(|port| {
+                        (
+                            port.protocol.as_str(),
+                            port.host_port,
+                            port.container_ip.as_str(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
+        }
         *applied = Some(rendered);
         Ok(())
     }
