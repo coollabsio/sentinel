@@ -74,12 +74,22 @@ const MYSQL_DUMP_FLAGS: &str = "--user=root --single-transaction --routines --ev
 const MONGODB: &str = r#"set -e
 user="${MONGO_INITDB_ROOT_USERNAME:-}"
 config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
-if [ $# -gt 0 ]; then database="$1"; set -- --db="$database"; fi
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
 "#;
-const MONGODB_DUMP: &str = r#"exec mongodump --quiet --archive --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+const MONGODB_DUMP: &str = r#"if [ -n "$database" ]; then set -- "$@" --db="$database"; fi
+exec mongodump --quiet --archive --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
 $config
 CONFIG"#;
-const MONGODB_RESTORE: &str = r#"if [ -n "${database:-}" ]; then set -- --nsInclude="$database.*"; fi
+const MONGODB_RESTORE: &str = r#"if [ -n "$database" ]; then set -- "$@" --nsInclude="$database.*"; fi
 exec mongorestore --quiet --archive --drop --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
 $config
 CONFIG"#;
