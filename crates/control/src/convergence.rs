@@ -48,6 +48,7 @@ const RUNNING_STATES: [&str; 3] = ["running", "restarting", "paused"];
 pub(crate) async fn run(
     set: WorkloadSet,
     executor: Arc<tokio::sync::Mutex<CommandExecutor>>,
+    runtime_changed: Arc<tokio::sync::Notify>,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let changed = set.changed();
@@ -62,6 +63,8 @@ pub(crate) async fn run(
         tokio::select! {
             _ = shutdown.changed() => return,
             _ = changed.notified() => {}
+            // A workload container changed (decision 0038 of Coolify).
+            _ = runtime_changed.notified() => {}
             _ = tokio::time::sleep(interval) => {}
         }
     }

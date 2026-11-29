@@ -244,6 +244,10 @@ message SystemInfoResult {
   // One line about the CDI check, for example the number of GPUs found or
   // why no spec was read.
   string gpu_cdi_check = 23;
+  // `watching` while the `podman events` watcher of decision 0038 of Coolify
+  // runs, `unavailable` when it cannot start. Without it, a crash is seen
+  // only at the pass of each 15 s.
+  optional string runtime_events = 24;
 }
 
 message IngressCertificateStatus {

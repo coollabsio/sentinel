@@ -17,9 +17,58 @@ use url::Url;
 use super::*;
 
 #[test]
+fn podman_events_wake_the_converger_only_for_workload_changes() {
+    use crate::runtime_events::{EventFilter, Relevance};
+    let event = |status: &str, labels: &str, extra: &str| {
+        format!(
+            r#"{{"ID":"c1","Name":"coolify-w-main","Status":"{status}","Type":"container"{extra},"Attributes":{{{labels}}}}}"#
+        )
+    };
+    let workload = r#""coolify.workload":"w","coolify.managed":"true""#;
+    let mut filter = EventFilter::default();
+    for status in ["died", "exited", "stop", "start", "remove", "oom"] {
+        assert_eq!(
+            filter.classify(&event(status, workload, "")),
+            Relevance::Workload,
+            "{status}"
+        );
+    }
+    for status in ["exec", "attach", "create", "init", "exec_died"] {
+        assert_eq!(
+            filter.classify(&event(status, workload, "")),
+            Relevance::Runtime,
+            "{status}"
+        );
+    }
+    // A container without the workload label never wakes the converger.
+    let buildkit = r#""coolify.managed":"true","coolify.service":"buildkitd""#;
+    assert_eq!(
+        filter.classify(&event("died", buildkit, "")),
+        Relevance::Runtime
+    );
+    // Podman sends health_status for each check: only a change counts.
+    let health = |value: &str| {
+        event(
+            "health_status",
+            workload,
+            &format!(r#","health_status":"{value}""#),
+        )
+    };
+    assert_eq!(filter.classify(&health("starting")), Relevance::Workload);
+    assert_eq!(filter.classify(&health("healthy")), Relevance::Workload);
+    assert_eq!(filter.classify(&health("healthy")), Relevance::Ignored);
+    assert_eq!(filter.classify(&health("unhealthy")), Relevance::Workload);
+    // A removed container forgets its health, so a new one with the same ID counts again.
+    filter.classify(&event("remove", workload, ""));
+    assert_eq!(filter.classify(&health("unhealthy")), Relevance::Workload);
+    assert_eq!(filter.classify("not json"), Relevance::Runtime);
+    assert_eq!(filter.classify("  "), Relevance::Ignored);
+}
+
+#[test]
 fn watches_container_runtime_events_and_builds_typed_notifications() {
     assert_eq!(
-        crate::connection::podman_event_args(),
+        crate::runtime_events::podman_event_args(),
         [
             "events",
             "--filter",
@@ -28,7 +77,7 @@ fn watches_container_runtime_events_and_builds_typed_notifications() {
             "{{json .}}"
         ]
     );
-    let message = crate::connection::runtime_changed_message(1_700_000_000_000);
+    let message = crate::runtime_events::runtime_changed_message(1_700_000_000_000);
     assert!(matches!(
         message.message,
         Some(sentinel_protocol::control::v1::agent_message::Message::RuntimeChanged(event))

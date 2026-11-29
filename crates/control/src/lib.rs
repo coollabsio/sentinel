@@ -23,6 +23,7 @@ mod logs;
 mod network;
 mod registry;
 mod restore;
+mod runtime_events;
 mod runtime_options;
 mod secrets;
 mod terminal;

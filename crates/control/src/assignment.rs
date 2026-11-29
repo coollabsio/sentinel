@@ -374,9 +374,17 @@ impl AssignmentClient {
         ));
         // Converges the containers to the stored desired set, also while
         // Coolify and Flux are unavailable (decision 0026 of Coolify).
+        // Podman events wake the converger and send `RuntimeChanged` to Flux
+        // (decision 0038 of Coolify).
+        let runtime_changed = Arc::new(tokio::sync::Notify::new());
+        let runtime_events = tokio::spawn(crate::runtime_events::run(
+            runtime_changed.clone(),
+            shutdown.clone(),
+        ));
         let converger = tokio::spawn(crate::convergence::run(
             workload_set.clone(),
             command_executor.clone(),
+            runtime_changed,
             shutdown.clone(),
         ));
         // Publishes this Node's own discovery endpoints independently of the
@@ -501,6 +509,7 @@ impl AssignmentClient {
 
         boot_restore.abort();
         converger.abort();
+        runtime_events.abort();
         discovery_publisher.abort();
         ingress_renderer.abort();
         certificate_issuer.abort();

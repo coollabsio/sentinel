@@ -2734,6 +2734,7 @@ async fn system_info_route_returns_the_gpu_inventory() {
                             gpu_cdi_check:
                                 "Found 1 NVIDIA GPU device (2 CDI names) in /etc/cdi/nvidia.yaml."
                                     .into(),
+                            runtime_events: Some("unavailable".into()),
                             ..Default::default()
                         },
                     ),
@@ -2752,6 +2753,7 @@ async fn system_info_route_returns_the_gpu_inventory() {
         body["gpu_cdi_check"],
         "Found 1 NVIDIA GPU device (2 CDI names) in /etc/cdi/nvidia.yaml."
     );
+    assert_eq!(body["runtime_events"], "unavailable");
     server.abort();
 }
 

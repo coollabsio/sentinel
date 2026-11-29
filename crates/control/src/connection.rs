@@ -9,9 +9,7 @@ use sentinel_protocol::DATABASE_CAPABILITIES;
 use sentinel_protocol::STACK_CAPABILITIES;
 use sentinel_protocol::control::v1::agent_message;
 use sentinel_protocol::control::v1::control_message;
-use sentinel_protocol::control::v1::{
-    AgentMessage, Command, CommandAccepted, Heartbeat, Hello, RuntimeChanged,
-};
+use sentinel_protocol::control::v1::{AgentMessage, Command, CommandAccepted, Heartbeat, Hello};
 use sentinel_protocol::{
     BUILD_CAPABILITIES, CAPABILITY_CONTAINER_LIST, CAPABILITY_CONTAINER_LOGS, CAPABILITY_LOGS_READ,
     CAPABILITY_SYSTEM_INFO, CAPABILITY_SYSTEM_PING, CAPABILITY_TRUST_BUNDLE_UPDATE,
@@ -19,8 +17,6 @@ use sentinel_protocol::{
     CAPABILITY_WORKLOAD_RESOURCES, CAPABILITY_WORKLOAD_SECRETS, CAPABILITY_WORKLOAD_SECRETS_OWNER,
     CAPABILITY_WORKLOAD_TERMINAL, EXEC_CAPABILITIES, NETWORK_CAPABILITIES, VOLUME_CAPABILITIES,
 };
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command as TokioCommand;
 use tokio::sync::{mpsc, watch};
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::Request;
@@ -56,10 +52,6 @@ const STATUS_RESEND_INTERVAL: Duration = Duration::from_secs(10);
 pub(crate) fn is_read_only(command_type: &str) -> bool {
     READ_ONLY_COMMANDS.contains(&command_type)
 }
-static RUNTIME_EVENT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
-
-struct RuntimeWatcherGuard(watch::Sender<bool>);
-
 /// The channel and the credential of the current Flux connection. A database
 /// import downloads its file with `Agent.Download` on it (decision 0034).
 #[derive(Clone)]
@@ -102,12 +94,6 @@ impl Drop for FluxLinkGuard {
         {
             *current = None;
         }
-    }
-}
-
-impl Drop for RuntimeWatcherGuard {
-    fn drop(&mut self) {
-        let _ = self.0.send(true);
     }
 }
 
@@ -259,12 +245,9 @@ pub async fn connect(
     };
     let terminal_outbound = capability_accepted(CAPABILITY_WORKLOAD_TERMINAL)
         .then(|| crate::terminal::attach(sender.clone()));
-    let (runtime_shutdown, runtime_shutdown_receiver) = watch::channel(false);
-    let _runtime_watcher = RuntimeWatcherGuard(runtime_shutdown);
-    tokio::spawn(watch_runtime_changes(
-        sender.clone(),
-        runtime_shutdown_receiver,
-    ));
+    // The event watcher of the process sends `RuntimeChanged` on this
+    // connection while it is open (decision 0038 of Coolify).
+    let _runtime_events = crate::runtime_events::subscribe(sender.clone());
     // Commands run on a blocking thread, in arrival order, so this loop keeps
     // sending heartbeats while a long command (an image pull, a network
     // reconcile) runs. Flux drops a connection that stays silent. Read-only
@@ -411,92 +394,6 @@ pub(crate) fn credential_refresh_delay(
     std::time::Duration::try_from(expires_at - time::Duration::seconds(60) - now)
         .unwrap_or(Duration::from_secs(1))
         .max(Duration::from_secs(1))
-}
-
-async fn watch_runtime_changes(
-    sender: mpsc::Sender<AgentMessage>,
-    mut shutdown: watch::Receiver<bool>,
-) {
-    loop {
-        let mut child = match TokioCommand::new("podman")
-            .args(podman_event_args())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(error) => {
-                tracing::warn!(%error, "Sentinel could not watch Podman events");
-                if wait_for_runtime_retry(&mut shutdown).await {
-                    return;
-                }
-                continue;
-            }
-        };
-        let Some(stdout) = child.stdout.take() else {
-            if wait_for_runtime_retry(&mut shutdown).await {
-                return;
-            }
-            continue;
-        };
-        let mut lines = BufReader::new(stdout).lines();
-        let mut last_sent = tokio::time::Instant::now() - Duration::from_secs(1);
-        loop {
-            let line = tokio::select! {
-                _ = shutdown.changed() => return,
-                line = lines.next_line() => line,
-            };
-            match line {
-                Ok(Some(line)) if !line.trim().is_empty() => {
-                    if last_sent.elapsed() < Duration::from_millis(250) {
-                        continue;
-                    }
-                    last_sent = tokio::time::Instant::now();
-                    let observed_at_unix_ms = now_millis();
-                    if sender
-                        .send(runtime_changed_message(observed_at_unix_ms))
-                        .await
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(Some(_)) => {}
-                Ok(None) | Err(_) => break,
-            }
-        }
-        if wait_for_runtime_retry(&mut shutdown).await {
-            return;
-        }
-    }
-}
-
-pub(crate) fn podman_event_args() -> [&'static str; 5] {
-    [
-        "events",
-        "--filter",
-        "type=container",
-        "--format",
-        "{{json .}}",
-    ]
-}
-
-pub(crate) fn runtime_changed_message(observed_at_unix_ms: i64) -> AgentMessage {
-    let sequence = RUNTIME_EVENT_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    AgentMessage {
-        message: Some(agent_message::Message::RuntimeChanged(RuntimeChanged {
-            event_id: format!("runtime-{observed_at_unix_ms}-{sequence}"),
-            observed_at_unix_ms,
-        })),
-    }
-}
-
-async fn wait_for_runtime_retry(shutdown: &mut watch::Receiver<bool>) -> bool {
-    tokio::select! {
-        _ = shutdown.changed() => true,
-        _ = tokio::time::sleep(Duration::from_secs(2)) => false,
-    }
 }
 
 pub(crate) async fn connect_endpoint(

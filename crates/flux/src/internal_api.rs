@@ -651,6 +651,7 @@ pub struct SystemInfoResponse {
     ingress_certificates: Vec<IngressCertificateStatusResponse>,
     gpu_cdi_devices: Vec<String>,
     gpu_cdi_check: String,
+    runtime_events: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -1754,6 +1755,7 @@ async fn system_info(
             .collect(),
         gpu_cdi_devices: info.gpu_cdi_devices,
         gpu_cdi_check: info.gpu_cdi_check,
+        runtime_events: info.runtime_events,
     }))
 }
 
