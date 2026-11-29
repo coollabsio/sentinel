@@ -854,6 +854,19 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
         .join(" ");
 
     let local_node_ip = &request.local_node_ip;
+    // Rootless BuildKit runs the `RUN` steps of a build in the network
+    // namespace of the host, as uids of the build range (`builder.rs`). They
+    // must not reach the mesh: the Corrosion API, gossip, discovery DNS, and
+    // the transfer ports of the other Nodes, or the workloads.
+    let build_uids = format!(
+        "{}-{}",
+        crate::builder::UID_BASE,
+        crate::builder::UID_BASE + (crate::builder::UID_COUNT - 1)
+    );
+    let build_drop_rules = format!(
+        "meta skuid {build_uids} ip daddr {} drop; meta skuid {build_uids} ip daddr @workload_networks drop;",
+        request.cluster_cidr
+    );
 
     // Netavark masquerades everything that leaves a workload network, in a nat
     // chain of its own table. A verdict in another chain cannot stop that
@@ -867,7 +880,7 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
  chain input {{ type filter hook input priority -5; policy accept; ct state established,related accept; udp dport {} accept; ip saddr @workload_networks udp dport 53 accept; ip saddr @workload_networks tcp dport 53 accept; ip saddr {} udp dport 8787 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} udp dport 53 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} tcp dport 53 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} tcp dport 8080 accept; ip saddr {} drop; iifname \"{}\" ip saddr != {} ip saddr != @workload_networks drop; ip saddr @workload_networks drop; }}
  chain forward {{ type filter hook forward priority -5; policy accept; ct state established,related accept; {allow_rules} {stack_allow_rules}{forward_ingress_rules} {forward_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip saddr @workload_networks ip daddr @workload_networks drop; ip saddr @workload_networks ip daddr {} drop; ip saddr != @workload_networks ip daddr @workload_networks drop; }}
  chain {MESH_NAT_CHAIN} {{ type nat hook postrouting priority srcnat - 5; policy accept; oifname \"{}\" ip saddr @workload_networks ip daddr @workload_networks snat ip to ip saddr; }}
- chain output {{ type filter hook output priority -5; policy accept; ct state established,related accept; ip daddr {} udp dport 8787 accept; ip daddr {local_node_ip} udp dport 53 accept; ip daddr {local_node_ip} tcp dport 53 accept; ip daddr {local_node_ip} tcp dport 8080 accept; {output_allow_rules} {output_ingress_rules} {output_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip daddr {} drop; ip daddr @workload_networks drop; }}
+ chain output {{ type filter hook output priority -5; policy accept; ct state established,related accept; {build_drop_rules} ip daddr {} udp dport 8787 accept; ip daddr {local_node_ip} udp dport 53 accept; ip daddr {local_node_ip} tcp dport 53 accept; ip daddr {local_node_ip} tcp dport 8080 accept; {output_allow_rules} {output_ingress_rules} {output_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip daddr {} drop; ip daddr @workload_networks drop; }}
 }}
 table bridge {COOLIFY_NFT_BRIDGE_TABLE} {{
  set workload_networks {{ type ipv4_addr; flags interval; elements = {{ {elements} }} }}
@@ -3171,6 +3184,27 @@ mod tests {
         assert!(!rendered.contains("ip saddr 10.240.0.0/24 tcp dport 8080 accept"));
         assert!(!rendered.contains("ip daddr 10.240.0.0/24 ip protocol icmp accept"));
         assert!(rendered.contains("chain output { type filter hook output priority -5; policy accept; ct state established,related accept;"));
+        let output = rendered
+            .split("chain output {")
+            .nth(1)
+            .and_then(|chain| chain.split('}').next())
+            .expect("the output chain must be rendered");
+        let build_mesh_drop = "meta skuid 2000000000-2000262143 ip daddr 10.240.0.0/24 drop;";
+        let build_workload_drop =
+            "meta skuid 2000000000-2000262143 ip daddr @workload_networks drop;";
+        let first_accept = output
+            .find("ip daddr 10.240.0.0/24 udp dport 8787 accept")
+            .expect("the gossip rule must be rendered");
+        assert!(
+            output
+                .find(build_mesh_drop)
+                .is_some_and(|at| at < first_accept)
+        );
+        assert!(
+            output
+                .find(build_workload_drop)
+                .is_some_and(|at| at < first_accept)
+        );
         assert!(rendered.contains("ip daddr @workload_networks drop"));
         assert!(rendered.contains("policy accept"));
     }
@@ -3367,6 +3401,8 @@ mod tests {
         dnat: bool,
         /// `fib daddr type local`: the destination is an address of this Node.
         local_daddr: bool,
+        /// `meta skuid`: the uid of the local process that sent it.
+        skuid: Option<u32>,
     }
 
     /// Evaluates one chain of the rendered `table inet` against a packet, for
@@ -3444,6 +3480,13 @@ mod tests {
                         matched = packet.established;
                         index += 3;
                     }
+                    "meta" => {
+                        assert_eq!(tokens[index + 1], "skuid");
+                        let (low, high) = tokens[index + 2].split_once('-').unwrap();
+                        let range = low.parse::<u32>().unwrap()..=high.parse::<u32>().unwrap();
+                        matched = packet.skuid.is_some_and(|uid| range.contains(&uid));
+                        index += 3;
+                    }
                     "fib" => {
                         assert_eq!(tokens[index + 1..index + 4], ["daddr", "type", "local"]);
                         matched = packet.local_daddr;
@@ -3513,6 +3556,48 @@ mod tests {
             }
         }
         "accept".into()
+    }
+
+    #[test]
+    fn a_build_process_cannot_reach_the_mesh_or_the_workloads() {
+        let rendered = render_firewall(&firewall_request()).unwrap();
+        let workload_cidrs = ["100.64.0.0/24", "100.64.1.0/24"];
+        let local_node_ip = firewall_request().local_node_ip;
+        let output = |skuid, daddr, protocol, dport| {
+            evaluate_chain(
+                &rendered,
+                "output",
+                &workload_cidrs,
+                &Packet {
+                    oifname: "coolify0",
+                    saddr: &local_node_ip,
+                    daddr,
+                    protocol,
+                    dport,
+                    skuid,
+                    ..Default::default()
+                },
+            )
+        };
+        let build = Some(crate::builder::UID_BASE + 1_000);
+        // The Corrosion API, discovery DNS, gossip, and a workload.
+        for (daddr, protocol, dport) in [
+            (local_node_ip.as_str(), "tcp", 8080),
+            (local_node_ip.as_str(), "udp", 53),
+            ("10.240.0.3", "udp", 8787),
+            ("100.64.1.2", "tcp", 5432),
+        ] {
+            assert_eq!(
+                output(build, daddr, protocol, dport),
+                "drop",
+                "{daddr}:{dport}"
+            );
+        }
+        // Sentinel and the other host processes keep their access.
+        assert_eq!(output(Some(0), &local_node_ip, "tcp", 8080), "accept");
+        assert_eq!(output(None, "10.240.0.3", "udp", 8787), "accept");
+        // A build still reaches the internet.
+        assert_eq!(output(build, "198.51.100.7", "tcp", 443), "accept");
     }
 
     #[test]

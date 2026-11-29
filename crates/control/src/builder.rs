@@ -34,8 +34,8 @@ pub(crate) const BUILD_LABEL: &str = "coolify.build";
 const BUILDKIT_VOLUME: &str = "coolify-buildkit";
 /// Container uid 0 is host uid 2,000,000,000. The rootless BuildKit user
 /// (container uid 1000) and its sub-uids stay far away from host users.
-const UID_BASE: u32 = 2_000_000_000;
-const UID_COUNT: u32 = 262_144;
+pub(crate) const UID_BASE: u32 = 2_000_000_000;
+pub(crate) const UID_COUNT: u32 = 262_144;
 const BUILD_USER: u32 = 1_000;
 const BUILDER_DIR: &str = "etc/coolify/builder";
 /// Persistent, so the socket mount exists again after a reboot.
