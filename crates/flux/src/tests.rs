@@ -105,6 +105,7 @@ fn selects_protocol_and_capabilities_for_valid_hello() {
         ],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {
@@ -137,6 +138,7 @@ async fn accepts_a_hello_with_unknown_or_ungranted_capabilities_without_granting
         capabilities: vec![CAPABILITY_SYSTEM_PING.into()],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {
@@ -189,6 +191,7 @@ fn still_refuses_a_hello_with_an_invalid_identity_or_protocol() {
         capabilities: vec![CAPABILITY_SYSTEM_PING.into()],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {
@@ -405,6 +408,52 @@ async fn registry_replaces_the_previous_connection() {
         registry.get("server-1").await.unwrap().connection_id,
         "connection-2"
     );
+}
+
+#[tokio::test]
+async fn revoking_a_server_refuses_its_earlier_credentials_and_closes_its_connection() {
+    let registry = ConnectionRegistry::default();
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+    registry
+        .insert("server-1", "connection-1", sender, 1, vec![])
+        .await;
+    let now = now_millis() / 1_000;
+    assert!(!registry.is_revoked("server-1", now));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(serve_internal_api(
+        listener,
+        registry.clone(),
+        "internal-secret".into(),
+    ));
+    let revoke = |token: &'static str| {
+        reqwest::Client::new()
+            .post(format!("http://{address}/v1/servers/revoke"))
+            .bearer_auth(token)
+            .json(&serde_json::json!({ "server_id": "server-1" }))
+            .send()
+    };
+    assert_eq!(
+        revoke("wrong").await.unwrap().status(),
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+    assert!(registry.get("server-1").await.is_some());
+    assert_eq!(
+        revoke("internal-secret").await.unwrap().status(),
+        reqwest::StatusCode::NO_CONTENT
+    );
+
+    let message = receiver.recv().await.unwrap();
+    assert!(matches!(
+        message.message,
+        Some(sentinel_protocol::control::v1::control_message::Message::ShutdownHint(_))
+    ));
+    assert!(registry.get("server-1").await.is_none());
+    assert!(registry.is_revoked("server-1", now));
+    assert!(!registry.is_revoked("server-1", now + 1));
+    assert!(!registry.is_revoked("server-2", now));
+    server.abort();
 }
 
 #[tokio::test]
@@ -1438,6 +1487,7 @@ fn negotiates_the_trust_bundle_update_capability_when_granted() {
         capabilities: vec![sentinel_protocol::CAPABILITY_TRUST_BUNDLE_UPDATE.into()],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {
@@ -1658,6 +1708,7 @@ fn negotiates_the_ingress_reconcile_capability_when_granted() {
         capabilities: vec![sentinel_protocol::CAPABILITY_INGRESS_RECONCILE.into()],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {
@@ -1970,6 +2021,7 @@ fn negotiates_the_container_logs_capability_when_granted() {
         capabilities: vec![sentinel_protocol::CAPABILITY_CONTAINER_LOGS.into()],
         protocol_min: 1,
         protocol_max: 1,
+        issued_at: 0,
         expires_at: i64::MAX,
     };
     let hello = sentinel_protocol::control::v1::Hello {

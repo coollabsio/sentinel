@@ -744,6 +744,7 @@ pub async fn serve(
     token: String,
 ) -> Result<(), std::io::Error> {
     let router = Router::new()
+        .route("/v1/servers/revoke", post(server_revoke))
         .route("/v1/commands/system.ping", post(ping))
         .route("/v1/commands/system.info", post(system_info))
         .route("/v1/commands/container.list", post(container_list))
@@ -1890,6 +1891,27 @@ async fn container_logs(
         logs: logs.logs,
         truncated: logs.truncated,
     }))
+}
+
+#[derive(Deserialize)]
+struct ServerRevokeRequest {
+    server_id: String,
+}
+
+/// Refuses the earlier credentials of a server and closes its connection
+/// (`ConnectionRegistry::revoke`).
+async fn server_revoke(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(request): Json<ServerRevokeRequest>,
+) -> Result<StatusCode, ApiError> {
+    authorize(&state.token, &headers)?;
+    if request.server_id.is_empty() || request.server_id.len() > 255 {
+        return Err((StatusCode::UNPROCESSABLE_ENTITY, "invalid server ID").into());
+    }
+    state.registry.revoke(&request.server_id).await;
+    tracing::info!(server_id = %request.server_id, "the credentials of a server were revoked");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn ping(

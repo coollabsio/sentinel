@@ -72,7 +72,9 @@ impl Agent for AgentService {
         let claims = self
             .verifier
             .verify(credential)
-            .map_err(|_| Status::unauthenticated("invalid credential"))?;
+            .ok()
+            .filter(|claims| !self.registry.is_revoked(&claims.subject, claims.issued_at))
+            .ok_or_else(|| Status::unauthenticated("invalid credential"))?;
         if !claims
             .capabilities
             .iter()
@@ -107,7 +109,9 @@ impl Agent for AgentService {
         let claims = self
             .verifier
             .verify(credential)
-            .map_err(|_| Status::unauthenticated("invalid credential"))?;
+            .ok()
+            .filter(|claims| !self.registry.is_revoked(&claims.subject, claims.issued_at))
+            .ok_or_else(|| Status::unauthenticated("invalid credential"))?;
         let mut inbound = request.into_inner();
         let first = tokio::time::timeout(HANDSHAKE_TIMEOUT, inbound.message())
             .await

@@ -27,6 +27,9 @@ pub struct ConnectionRegistry {
     pending: Arc<Mutex<HashMap<String, PendingCommand>>>,
     terminals: crate::terminal::TerminalSessions,
     transfers: crate::transfer::Transfers,
+    /// The Unix time of the last revocation of each server. Credentials of the
+    /// server issued at or before it are refused (see `revoke`).
+    revocations: Arc<std::sync::Mutex<HashMap<String, i64>>>,
 }
 
 struct PendingCommand {
@@ -121,6 +124,41 @@ impl ConnectionRegistry {
         self.pending.lock().await.retain(|_, command| {
             command.server_id != server_id || command.connection_id != connection_id
         });
+    }
+
+    /// Refuses the credentials that Coolify issued to `server_id` until now and
+    /// closes its connection. Coolify calls it when it rotates the Sentinel
+    /// token or deletes the Node. A Sentinel with the current token gets a new
+    /// credential from its next assignment. The entry is kept for the longest
+    /// credential lifetime only; it is lost when Flux restarts.
+    pub async fn revoke(&self, server_id: &str) {
+        let now = now_millis() / 1_000;
+        if let Ok(mut revocations) = self.revocations.lock() {
+            revocations.retain(|_, revoked_at| *revoked_at > now - REVOCATION_TTL_SECONDS);
+            revocations.insert(server_id.to_string(), now);
+        }
+        // A removed connection gets no commands, and its next heartbeat ends it.
+        if let Some(connection) = self.connections.write().await.remove(server_id) {
+            let _ = connection.sender.try_send(ControlMessage {
+                message: Some(control_message::Message::ShutdownHint(ShutdownHint {
+                    reason: "revoked".into(),
+                    reconnect_after_seconds: 0,
+                })),
+            });
+            self.pending
+                .lock()
+                .await
+                .retain(|_, command| command.server_id != server_id);
+        }
+    }
+
+    /// Whether `revoke` refused the credential of `server_id` issued at `issued_at`.
+    pub fn is_revoked(&self, server_id: &str, issued_at: i64) -> bool {
+        self.revocations.lock().map_or(true, |revocations| {
+            revocations
+                .get(server_id)
+                .is_some_and(|revoked_at| issued_at <= *revoked_at)
+        })
     }
 
     /// Asks every connected Sentinel to close its stream, so a graceful
@@ -248,6 +286,9 @@ impl ConnectionRegistry {
         command.result.send(result).is_ok()
     }
 }
+
+/// Longer than the longest credential lifetime of `CredentialVerifier` (15 minutes).
+const REVOCATION_TTL_SECONDS: i64 = 16 * 60;
 
 pub fn now_millis() -> i64 {
     SystemTime::now()

@@ -14,6 +14,7 @@ pub struct CredentialClaims {
     pub capabilities: Vec<String>,
     pub protocol_min: u32,
     pub protocol_max: u32,
+    pub issued_at: i64,
     pub expires_at: i64,
 }
 
@@ -158,6 +159,7 @@ impl CredentialVerifier {
             capabilities: claims.caps,
             protocol_min: claims.pmin,
             protocol_max: claims.pmax,
+            issued_at: claims.iat,
             expires_at: claims.exp,
         })
     }
