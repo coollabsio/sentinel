@@ -29,6 +29,9 @@ use crate::network::{hash, write_if_changed};
 
 pub(crate) const KEY_LENGTH: usize = 32;
 const KEY_FILE: &str = "etc/coolify/network/ingress-tls.key";
+const PREVIOUS_KEY_FILE: &str = "etc/coolify/network/ingress-tls.previous.key";
+/// The ID of the key that the issuer finished sealing every row with.
+const SEALED_KEY_ID_FILE: &str = "etc/coolify/network/ingress-tls.sealed-key-id";
 const KEY_DIR: &str = "etc/coolify/network";
 const ISSUER_FILE: &str = "etc/coolify/network/ingress-acme.json";
 const ACME_CA_FILE: &str = "etc/coolify/network/ingress-acme-ca.pem";
@@ -48,6 +51,14 @@ pub(crate) fn validate_request(request: &IngressReconcileRequest) -> Result<(), 
     };
     if !key_valid {
         return Err("The ingress TLS key is invalid.".into());
+    }
+    if !request.tls_previous_key.is_empty()
+        && (!request.tls_enabled || request.tls_previous_key.len() != KEY_LENGTH)
+    {
+        return Err("The previous ingress TLS key is invalid.".into());
+    }
+    if !request.tls_previous_key.is_empty() && request.tls_previous_key == request.tls_key {
+        return Err("The previous ingress TLS key must differ from the current key.".into());
     }
     if request.tls_issuer && !request.tls_enabled {
         return Err("The certificate issuer needs HTTPS to be enabled.".into());
@@ -119,9 +130,13 @@ pub(crate) fn read_issuer(root: &Path) -> Option<IssuerSettings> {
 pub(crate) fn apply(root: &Path, request: &IngressReconcileRequest) -> Result<(), String> {
     if !request.tls_issuer {
         remove_file(&root.join(ISSUER_FILE))?;
+        remove_file(&root.join(SEALED_KEY_ID_FILE))?;
     }
     if request.acme_ca_pem.is_empty() {
         remove_file(&root.join(ACME_CA_FILE))?;
+    }
+    if request.tls_previous_key.is_empty() {
+        remove_file(&root.join(PREVIOUS_KEY_FILE))?;
     }
     if !request.tls_enabled {
         return remove_file(&root.join(KEY_FILE));
@@ -131,6 +146,13 @@ pub(crate) fn apply(root: &Path, request: &IngressReconcileRequest) -> Result<()
         .and_then(|()| fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)))
         .map_err(|_| "The ingress TLS key directory could not be created.".to_string())?;
     write_if_changed(&root.join(KEY_FILE), &request.tls_key, 0o600)?;
+    if !request.tls_previous_key.is_empty() {
+        write_if_changed(
+            &root.join(PREVIOUS_KEY_FILE),
+            &request.tls_previous_key,
+            0o600,
+        )?;
+    }
     if request.tls_issuer {
         let settings = IssuerSettings {
             directory_url: request.acme_directory_url.clone(),
@@ -161,6 +183,8 @@ pub(crate) fn remove(root: &Path) -> Result<(), String> {
     remove_file(&root.join(ISSUER_FILE))?;
     remove_file(&root.join(ACME_CA_FILE))?;
     remove_file(&root.join(KEY_FILE))?;
+    remove_file(&root.join(PREVIOUS_KEY_FILE))?;
+    remove_file(&root.join(SEALED_KEY_ID_FILE))?;
     match fs::remove_dir_all(root.join(CERTIFICATES_DIR)) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -179,6 +203,38 @@ fn remove_file(path: &Path) -> Result<(), String> {
 /// The cluster TLS key, when HTTPS is enabled on this Node.
 pub(crate) fn read_key(root: &Path) -> Option<[u8; KEY_LENGTH]> {
     fs::read(root.join(KEY_FILE)).ok()?.try_into().ok()
+}
+
+/// The earlier cluster TLS key, during a key rotation.
+pub(crate) fn read_previous_key(root: &Path) -> Option<[u8; KEY_LENGTH]> {
+    fs::read(root.join(PREVIOUS_KEY_FILE)).ok()?.try_into().ok()
+}
+
+/// The keys that open a sealed row: the current key first, then the earlier
+/// key during a rotation. Empty when HTTPS is disabled on this Node.
+pub(crate) fn read_keys(root: &Path) -> Vec<[u8; KEY_LENGTH]> {
+    let Some(key) = read_key(root) else {
+        return Vec::new();
+    };
+    std::iter::once(key)
+        .chain(read_previous_key(root))
+        .collect()
+}
+
+/// Records that every row is sealed with `key`, as the lowercase hex SHA-256
+/// of the key, which Coolify computes too to see that a rotation finished.
+pub(crate) fn write_sealed_key_id(root: &Path, key: &[u8; KEY_LENGTH]) -> Result<(), String> {
+    write_if_changed(&root.join(SEALED_KEY_ID_FILE), hash(key).as_bytes(), 0o600).map(|_| ())
+}
+
+/// The key ID from [`write_sealed_key_id`], on the issuer. Empty otherwise.
+pub(crate) fn issuer_key_id(root: &Path) -> String {
+    if read_issuer(root).is_none() {
+        return String::new();
+    }
+    fs::read_to_string(root.join(SEALED_KEY_ID_FILE))
+        .map(|id| id.trim().to_string())
+        .unwrap_or_default()
 }
 
 fn cipher(key: &[u8; KEY_LENGTH]) -> Result<LessSafeKey, String> {
@@ -220,6 +276,17 @@ pub(crate) fn open(key: &[u8; KEY_LENGTH], context: &str, sealed: &str) -> Resul
         .open_in_place(nonce, Aad::from(context.as_bytes()), &mut ciphertext)
         .map_err(|_| invalid())?;
     Ok(plaintext.to_vec())
+}
+
+/// Opens a secret with the first of `keys` that opens it.
+pub(crate) fn open_any(
+    keys: &[[u8; KEY_LENGTH]],
+    context: &str,
+    sealed: &str,
+) -> Result<Vec<u8>, String> {
+    keys.iter()
+        .find_map(|key| open(key, context, sealed).ok())
+        .ok_or_else(|| "A sealed certificate key is invalid.".to_string())
 }
 
 /// One live HTTP-01 answer.
@@ -301,7 +368,7 @@ pub(crate) struct LoadedCertificate {
 /// host and matches the key. Caddy refuses a whole configuration for one bad
 /// pair, so a bad row must only lose its own host.
 pub(crate) fn usable_key(
-    key: &[u8; KEY_LENGTH],
+    keys: &[[u8; KEY_LENGTH]],
     stored: &StoredCertificate,
     now: i64,
 ) -> Result<Vec<u8>, String> {
@@ -329,7 +396,7 @@ pub(crate) fn usable_key(
     if !names_host {
         return Err("The certificate does not name its host.".into());
     }
-    let private_pem = open(key, &stored.host, &stored.key_sealed)?;
+    let private_pem = open_any(keys, &stored.host, &stored.key_sealed)?;
     let private_key = rustls_pemfile::private_key(&mut private_pem.as_slice())
         .ok()
         .flatten()
@@ -367,7 +434,7 @@ fn file_stem(host: &str) -> String {
 /// [`remove_stale`] runs, after Caddy dropped them.
 pub(crate) fn write_certificates(
     root: &Path,
-    key: &[u8; KEY_LENGTH],
+    keys: &[[u8; KEY_LENGTH]],
     stored: &[StoredCertificate],
     hosts: &HashSet<&str>,
     now: i64,
@@ -375,7 +442,7 @@ pub(crate) fn write_certificates(
     let usable = stored
         .iter()
         .filter(|certificate| hosts.contains(certificate.host.as_str()))
-        .filter_map(|certificate| match usable_key(key, certificate, now) {
+        .filter_map(|certificate| match usable_key(keys, certificate, now) {
             Ok(private_pem) => Some((certificate, private_pem)),
             Err(error) => {
                 tracing::debug!(host = %certificate.host, %error, "skipped an ingress certificate");
@@ -489,4 +556,47 @@ pub(crate) fn issuer_statuses(root: &Path) -> Vec<IngressCertificateStatus> {
             .collect()
     })
     .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tls_request(tls_key: Vec<u8>, tls_previous_key: Vec<u8>) -> IngressReconcileRequest {
+        IngressReconcileRequest {
+            enabled: true,
+            tls_enabled: true,
+            tls_key,
+            tls_previous_key,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn validate_request_checks_the_previous_tls_key() {
+        assert_eq!(
+            validate_request(&tls_request(vec![1; KEY_LENGTH], Vec::new())),
+            Ok(())
+        );
+        assert_eq!(
+            validate_request(&tls_request(vec![1; KEY_LENGTH], vec![2; KEY_LENGTH])),
+            Ok(())
+        );
+        assert_eq!(
+            validate_request(&tls_request(vec![1; KEY_LENGTH], vec![2; 16])),
+            Err("The previous ingress TLS key is invalid.".into())
+        );
+        assert_eq!(
+            validate_request(&tls_request(vec![1; KEY_LENGTH], vec![1; KEY_LENGTH])),
+            Err("The previous ingress TLS key must differ from the current key.".into())
+        );
+        assert_eq!(
+            validate_request(&IngressReconcileRequest {
+                enabled: true,
+                tls_previous_key: vec![2; KEY_LENGTH],
+                ..Default::default()
+            }),
+            Err("The previous ingress TLS key is invalid.".into())
+        );
+    }
 }

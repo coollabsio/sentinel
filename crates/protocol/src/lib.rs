@@ -28,6 +28,9 @@ pub const CAPABILITY_INGRESS_RECONCILE: &str = "ingress.reconcile.v1";
 /// `ingress.reconcile.v1` accepts `tls_enabled` and `tls_key`. Not a command:
 /// it only tells Coolify that this Sentinel can serve HTTPS.
 pub const CAPABILITY_INGRESS_TLS: &str = "ingress.tls.v1";
+/// `ingress.reconcile.v1` accepts `tls_previous_key`, and `system.info.v1`
+/// reports `ingress_tls_key_id`. Not a command.
+pub const CAPABILITY_INGRESS_TLS_ROTATION: &str = "ingress.tls_rotation.v1";
 /// `ingress.reconcile.v1` accepts the route fields path, redirect_host,
 /// http_only, allow_http, temporary_redirect, noindex, and strip_path. Not a
 /// command.
@@ -241,7 +244,7 @@ pub const CAPABILITY_WORKLOAD_EXEC: &str = "workload.exec.v1";
 /// Opens an interactive shell in a managed container (decision 0018).
 pub const CAPABILITY_WORKLOAD_TERMINAL: &str = "workload.terminal.v1";
 pub const EXEC_CAPABILITIES: [&str; 2] = [CAPABILITY_WORKLOAD_EXEC, CAPABILITY_WORKLOAD_TERMINAL];
-pub const NETWORK_CAPABILITIES: [&str; 14] = [
+pub const NETWORK_CAPABILITIES: [&str; 15] = [
     CAPABILITY_CLUSTER_LEAVE,
     CAPABILITY_WIREGUARD_KEY_ENSURE,
     CAPABILITY_WIREGUARD_INSPECT,
@@ -252,6 +255,7 @@ pub const NETWORK_CAPABILITIES: [&str; 14] = [
     CAPABILITY_CORROSION_RECONCILE,
     CAPABILITY_INGRESS_RECONCILE,
     CAPABILITY_INGRESS_TLS,
+    CAPABILITY_INGRESS_TLS_ROTATION,
     CAPABILITY_INGRESS_ROUTES_V2,
     CAPABILITY_INGRESS_ROUTE_OPTIONS,
     CAPABILITY_FIREWALL_PUBLISHED_PORTS,

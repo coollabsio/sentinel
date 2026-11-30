@@ -20,7 +20,7 @@ use instant_acme::{
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::ingress_tls::{IssuerSettings, KEY_LENGTH, open, seal};
+use crate::ingress_tls::{IssuerSettings, KEY_LENGTH, open, open_any, seal};
 
 pub(crate) const TICK: Duration = Duration::from_secs(60);
 /// At most this many orders per tick, so a large cluster ramps up slowly and
@@ -105,6 +105,11 @@ pub(crate) struct TickPlan {
     pub(crate) housekeeping: Vec<Value>,
 }
 
+/// A routed host is due after its `next_attempt_at` when it has no
+/// certificate, its certificate needs renewal, or its row is not `issued`. A
+/// failed renewal keeps its certificate and retries after its backoff, and a
+/// row that a key rotation sealed again is `pending` and gets a new
+/// certificate. An `orphaned` row is set back to `issued` in the same tick.
 pub(crate) fn plan(hosts: &BTreeSet<String>, states: &[CertificateState], now: i64) -> TickPlan {
     let by_host = states
         .iter()
@@ -117,6 +122,7 @@ pub(crate) fn plan(hosts: &BTreeSet<String>, states: &[CertificateState], now: i
             Some(state) => {
                 state.next_attempt_at <= now
                     && (state.certificate_pem.is_empty()
+                        || !matches!(state.status.as_str(), "issued" | "orphaned")
                         || renewal_due(&state.certificate_pem, now))
             }
         };
@@ -211,6 +217,86 @@ fn account_context(directory_url: &str) -> String {
     format!("acme-account:{directory_url}")
 }
 
+/// `sealed` sealed again with `current`, when only `previous` opens it. `None`
+/// when `current` opens it, or when no key does: such a row cannot be read
+/// and must not block the rotation.
+pub(crate) fn resealed(
+    current: &[u8; KEY_LENGTH],
+    previous: &[u8; KEY_LENGTH],
+    context: &str,
+    sealed: &str,
+) -> Result<Option<String>, String> {
+    if open(current, context, sealed).is_ok() {
+        return Ok(None);
+    }
+    match open(previous, context, sealed) {
+        Ok(plain) => seal(current, context, &plain).map(Some),
+        Err(_) => Ok(None),
+    }
+}
+
+/// During a key rotation, seals every certificate key and ACME account that
+/// the previous key opens again with the current key. The old sealed value is
+/// in each `WHERE`, so a row that changed meanwhile is not overwritten. A
+/// resealed certificate is set to `pending`, so [`plan`] orders a new one. When
+/// every write succeeded, records the current key for Coolify.
+async fn reseal_pass(
+    root: &Path,
+    owner: &str,
+    current: &[u8; KEY_LENGTH],
+    previous: &[u8; KEY_LENGTH],
+) -> Result<(), String> {
+    let now = crate::network::unix_seconds();
+    let mut statements = Vec::new();
+    let text = |row: &Vec<Value>, index: usize| {
+        row.get(index)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    for row in query(
+        owner,
+        "SELECT host, key_sealed FROM tls_certificates WHERE key_sealed != ''",
+    )
+    .await?
+    {
+        let (host, sealed) = (text(&row, 0), text(&row, 1));
+        if let Some(resealed) = resealed(current, previous, &host, &sealed)? {
+            statements.push(json!([
+                "UPDATE tls_certificates SET key_sealed = ?, status = 'pending', next_attempt_at = 0, updated_at = ? WHERE host = ? AND key_sealed = ?",
+                [resealed, now, host, sealed]
+            ]));
+        }
+    }
+    for row in query(
+        owner,
+        "SELECT directory_url, credentials_sealed FROM acme_accounts WHERE credentials_sealed != ''",
+    )
+    .await?
+    {
+        let (directory_url, sealed) = (text(&row, 0), text(&row, 1));
+        let context = account_context(&directory_url);
+        if let Some(resealed) = resealed(current, previous, &context, &sealed)? {
+            statements.push(json!([
+                "UPDATE acme_accounts SET credentials_sealed = ?, updated_at = ? WHERE directory_url = ? AND credentials_sealed = ?",
+                [resealed, now, directory_url, sealed]
+            ]));
+        }
+    }
+    if !statements.is_empty() {
+        tracing::info!(
+            rows = statements.len(),
+            "sealed ingress TLS rows with the new key"
+        );
+    }
+    for chunk in statements.chunks(100) {
+        write(owner, chunk.to_vec()).await?;
+    }
+    let root = root.to_path_buf();
+    let current = *current;
+    blocking(move || crate::ingress_tls::write_sealed_key_id(&root, &current)).await
+}
+
 /// The ACME client: the system roots, or only the configured test CA.
 fn builder(root: &Path, settings: &IssuerSettings) -> Result<AccountBuilder, String> {
     if settings.custom_ca {
@@ -222,10 +308,12 @@ fn builder(root: &Path, settings: &IssuerSettings) -> Result<AccountBuilder, Str
 
 /// The ACME account for the directory: from Corrosion, or registered once and
 /// stored there, so a new issuer keeps the same account.
+/// `keys` holds the current key first, then the previous key during a
+/// rotation.
 async fn account(
     root: &Path,
     owner: &str,
-    key: &[u8; KEY_LENGTH],
+    keys: &[[u8; KEY_LENGTH]],
     settings: &IssuerSettings,
 ) -> Result<Account, String> {
     let directory_url = settings.directory_url.as_str();
@@ -241,10 +329,11 @@ async fn account(
     });
     let context = account_context(directory_url);
     if let Some(sealed) = stored {
-        let credentials: AccountCredentials = open(key, &context, &sealed).and_then(|plain| {
-            serde_json::from_slice(&plain)
-                .map_err(|_| "The stored ACME account is invalid.".to_string())
-        })?;
+        let credentials: AccountCredentials =
+            open_any(keys, &context, &sealed).and_then(|plain| {
+                serde_json::from_slice(&plain)
+                    .map_err(|_| "The stored ACME account is invalid.".to_string())
+            })?;
         return builder(root, settings)?
             .from_credentials(credentials)
             .await
@@ -268,7 +357,7 @@ async fn account(
         owner,
         vec![json!([
             "INSERT INTO acme_accounts (directory_url, credentials_sealed, updated_at) VALUES (?, ?, ?) ON CONFLICT (directory_url) DO UPDATE SET credentials_sealed = excluded.credentials_sealed, updated_at = excluded.updated_at",
-            [directory_url, seal(key, &context, &plain)?, crate::network::unix_seconds()]
+            [directory_url, seal(&keys[0], &context, &plain)?, crate::network::unix_seconds()]
         ])],
     )
     .await?;
@@ -448,7 +537,8 @@ async fn tick(root: &Path, state: &mut IssuerState) -> Result<(), String> {
         state.account = None;
         return Ok(());
     };
-    let Some(key) = crate::ingress_tls::read_key(root) else {
+    let keys = crate::ingress_tls::read_keys(root);
+    let Some(&key) = keys.first() else {
         return Ok(());
     };
     let root_owned = root.to_path_buf();
@@ -457,6 +547,9 @@ async fn tick(root: &Path, state: &mut IssuerState) -> Result<(), String> {
         return Ok(());
     };
     let owner = identity.owner_node_ip;
+    if let [current, previous] = keys.as_slice() {
+        reseal_pass(root, &owner, current, previous).await?;
+    }
     let routes = {
         let owner = owner.clone();
         blocking(move || crate::ingress::read_stored_routes(&owner)).await?
@@ -474,7 +567,7 @@ async fn tick(root: &Path, state: &mut IssuerState) -> Result<(), String> {
     if plan.order.is_empty() {
         return Ok(());
     }
-    let account = account_for(root, state, &owner, &key, &settings).await?;
+    let account = account_for(root, state, &owner, &keys, &settings).await?;
     for host in plan.order {
         let outcome = tokio::time::timeout(
             ORDER_TIMEOUT,
@@ -515,7 +608,7 @@ async fn account_for(
     root: &Path,
     state: &mut IssuerState,
     owner: &str,
-    key: &[u8; KEY_LENGTH],
+    keys: &[[u8; KEY_LENGTH]],
     settings: &IssuerSettings,
 ) -> Result<Account, String> {
     if let Some((directory_url, account)) = &state.account
@@ -523,7 +616,7 @@ async fn account_for(
     {
         return Ok(account.clone());
     }
-    let account = account(root, owner, key, settings).await?;
+    let account = account(root, owner, keys, settings).await?;
     state.account = Some((settings.directory_url.clone(), account.clone()));
     Ok(account)
 }
@@ -557,5 +650,65 @@ pub(crate) async fn run(root: PathBuf, mut shutdown: watch::Receiver<bool>) {
                 last_error = Some(error);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CURRENT: [u8; KEY_LENGTH] = [1; KEY_LENGTH];
+    const PREVIOUS: [u8; KEY_LENGTH] = [2; KEY_LENGTH];
+
+    #[test]
+    fn resealed_moves_only_rows_that_the_previous_key_opens() {
+        let old = seal(&PREVIOUS, "app.example.com", b"private key").unwrap();
+        let moved = resealed(&CURRENT, &PREVIOUS, "app.example.com", &old)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            open(&CURRENT, "app.example.com", &moved).unwrap(),
+            b"private key"
+        );
+
+        let current = seal(&CURRENT, "app.example.com", b"private key").unwrap();
+        assert_eq!(
+            resealed(&CURRENT, &PREVIOUS, "app.example.com", &current),
+            Ok(None)
+        );
+        let unknown = seal(&[3; KEY_LENGTH], "app.example.com", b"private key").unwrap();
+        assert_eq!(
+            resealed(&CURRENT, &PREVIOUS, "app.example.com", &unknown),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn plan_orders_a_pending_row_with_a_certificate_but_not_an_issued_one() {
+        let certificate_pem = rcgen::generate_simple_self_signed(vec!["a.example.com".into()])
+            .unwrap()
+            .cert
+            .pem();
+        let state = |host: &str, status: &str| CertificateState {
+            host: host.into(),
+            certificate_pem: certificate_pem.clone(),
+            status: status.into(),
+            next_attempt_at: 0,
+            updated_at: 0,
+        };
+        let hosts = ["a.example.com", "b.example.com"]
+            .map(String::from)
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+        let now = crate::network::unix_seconds();
+        let plan = plan(
+            &hosts,
+            &[
+                state("a.example.com", "pending"),
+                state("b.example.com", "issued"),
+            ],
+            now,
+        );
+        assert_eq!(plan.order, vec!["a.example.com".to_string()]);
     }
 }

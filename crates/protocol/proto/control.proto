@@ -248,6 +248,11 @@ message SystemInfoResult {
   // runs, `unavailable` when it cannot start. Without it, a crash is seen
   // only at the pass of each 15 s.
   optional string runtime_events = 24;
+  // On the certificate issuer: the lowercase hex SHA-256 of the cluster TLS
+  // key that every certificate row and ACME account is sealed with, after
+  // the issuer finished a rotation pass. Empty otherwise
+  // (`ingress.tls_rotation.v1`).
+  string ingress_tls_key_id = 25;
 }
 
 message IngressCertificateStatus {
@@ -668,6 +673,12 @@ message IngressReconcileRequest {
   // PEM of the only root CA the issuer trusts for the ACME directory, for a
   // test CA like Pebble. Empty uses the system roots. Only with `tls_issuer`.
   string acme_ca_pem = 11;
+  // During a key rotation, the earlier cluster key. Ingress Nodes open rows
+  // sealed with either key. The issuer seals them again with `tls_key` and
+  // orders a new certificate for each, because the earlier key could expose
+  // its private key. Empty otherwise. Only with `tls_enabled`
+  // (`ingress.tls_rotation.v1`).
+  bytes tls_previous_key = 12;
 }
 
 // An internal DNS name, `<name>.<namespace>.coolify.internal`, of a workload.

@@ -24,11 +24,12 @@ use sentinel_protocol::{
     CAPABILITY_CLUSTER_LEAVE, CAPABILITY_CONTAINER_LIST, CAPABILITY_CONTAINER_LOGS,
     CAPABILITY_CORROSION_INSPECT, CAPABILITY_CORROSION_RECONCILE, CAPABILITY_FIREWALL_INSPECT,
     CAPABILITY_FIREWALL_RECONCILE, CAPABILITY_INGRESS_RECONCILE, CAPABILITY_INGRESS_ROUTE_OPTIONS,
-    CAPABILITY_LOGS_READ, CAPABILITY_SYSTEM_INFO, CAPABILITY_SYSTEM_PING,
-    CAPABILITY_TRUST_BUNDLE_UPDATE, CAPABILITY_WIREGUARD_INSPECT, CAPABILITY_WIREGUARD_KEY_ENSURE,
-    CAPABILITY_WIREGUARD_RECONCILE, CAPABILITY_WORKLOAD_CONTAINER_SOCKET,
-    CAPABILITY_WORKLOAD_DEPLOY, CAPABILITY_WORKLOAD_DNS_SEARCH, CAPABILITY_WORKLOAD_FILES,
-    CAPABILITY_WORKLOAD_GPU, CAPABILITY_WORKLOAD_LIFECYCLE, CAPABILITY_WORKLOAD_RUNTIME_OPTIONS,
+    CAPABILITY_INGRESS_TLS_ROTATION, CAPABILITY_LOGS_READ, CAPABILITY_SYSTEM_INFO,
+    CAPABILITY_SYSTEM_PING, CAPABILITY_TRUST_BUNDLE_UPDATE, CAPABILITY_WIREGUARD_INSPECT,
+    CAPABILITY_WIREGUARD_KEY_ENSURE, CAPABILITY_WIREGUARD_RECONCILE,
+    CAPABILITY_WORKLOAD_CONTAINER_SOCKET, CAPABILITY_WORKLOAD_DEPLOY,
+    CAPABILITY_WORKLOAD_DNS_SEARCH, CAPABILITY_WORKLOAD_FILES, CAPABILITY_WORKLOAD_GPU,
+    CAPABILITY_WORKLOAD_LIFECYCLE, CAPABILITY_WORKLOAD_RUNTIME_OPTIONS,
     CAPABILITY_WORKLOAD_RUNTIME_OPTIONS_V2, CAPABILITY_WORKLOAD_SECRETS_OWNER,
     CAPABILITY_WORKLOAD_USER,
 };
@@ -509,6 +510,10 @@ struct IngressReconcileApiRequest {
     /// Base64 of the 32-byte cluster TLS key; empty without HTTPS.
     #[serde(default)]
     tls_key: String,
+    /// Base64 of the earlier 32-byte cluster TLS key during a key rotation;
+    /// empty otherwise.
+    #[serde(default)]
+    tls_previous_key: String,
     #[serde(default)]
     tls_issuer: bool,
     #[serde(default)]
@@ -649,6 +654,7 @@ pub struct SystemInfoResponse {
     load_average_five: Option<f64>,
     load_average_fifteen: Option<f64>,
     ingress_certificates: Vec<IngressCertificateStatusResponse>,
+    ingress_tls_key_id: String,
     gpu_cdi_devices: Vec<String>,
     gpu_cdi_check: String,
     runtime_events: Option<String>,
@@ -1227,21 +1233,38 @@ async fn ingress_reconcile(
     let tls_key = base64::engine::general_purpose::STANDARD
         .decode(&request.tls_key)
         .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "invalid TLS key"))?;
+    let tls_previous_key = base64::engine::general_purpose::STANDARD
+        .decode(&request.tls_previous_key)
+        .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "invalid previous TLS key"))?;
     // An older Sentinel ignores the options and would serve the route without
-    // its basic auth or IP allow list.
-    if request
-        .routes
-        .iter()
-        .any(IngressRouteApiRequest::has_options)
-    {
+    // its basic auth or IP allow list. It also ignores the previous TLS key and
+    // would stop serving every certificate that only that key opens.
+    let required = [
+        (
+            request
+                .routes
+                .iter()
+                .any(IngressRouteApiRequest::has_options),
+            CAPABILITY_INGRESS_ROUTE_OPTIONS,
+        ),
+        (
+            !tls_previous_key.is_empty(),
+            CAPABILITY_INGRESS_TLS_ROTATION,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(needed, capability)| needed.then_some(capability))
+    .collect::<Vec<_>>();
+    if !required.is_empty() {
         let Some(connection) = state.registry.get(&request.server_id).await else {
             return Err(dispatch_error(CommandDispatchError::Offline).into());
         };
-        if !connection
-            .capabilities
-            .iter()
-            .any(|capability| capability == CAPABILITY_INGRESS_ROUTE_OPTIONS)
-        {
+        if required.iter().any(|required| {
+            !connection
+                .capabilities
+                .iter()
+                .any(|capability| capability == required)
+        }) {
             return Err(dispatch_error(CommandDispatchError::Unsupported).into());
         }
     }
@@ -1297,6 +1320,7 @@ async fn ingress_reconcile(
                 .collect(),
             tls_enabled: request.tls_enabled,
             tls_key,
+            tls_previous_key,
             tls_issuer: request.tls_issuer,
             acme_directory_url: request.acme_directory_url,
             ingress_public_ips: request.ingress_public_ips,
@@ -1754,6 +1778,7 @@ async fn system_info(
                 next_attempt_at: certificate.next_attempt_at,
             })
             .collect(),
+        ingress_tls_key_id: info.ingress_tls_key_id,
         gpu_cdi_devices: info.gpu_cdi_devices,
         gpu_cdi_check: info.gpu_cdi_check,
         runtime_events: info.runtime_events,

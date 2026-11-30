@@ -1308,30 +1308,30 @@ pub(crate) fn render_once(root: &Path, state: &mut RenderState) -> Result<Render
     };
     let routes = read_stored_routes(owner)?;
     let endpoints = parse_live_endpoints(&query(endpoints_query_sql())?);
-    let (challenges, certificates) = match crate::ingress_tls::read_key(root) {
-        Some(key) => {
-            let challenges = crate::ingress_tls::parse_challenges(&query(
-                crate::ingress_tls::challenges_query_sql(),
-            )?);
-            let stored = crate::ingress_tls::parse_certificates(&query(
-                crate::ingress_tls::certificates_query_sql(),
-            )?);
-            let hosts = routes
-                .routes
-                .iter()
-                .filter(|route| !route.http_only)
-                .map(|route| route.host.as_str())
-                .collect::<HashSet<_>>();
-            let certificates = crate::ingress_tls::write_certificates(
-                root,
-                &key,
-                &stored,
-                &hosts,
-                crate::network::unix_seconds(),
-            )?;
-            (challenges, certificates)
-        }
-        None => (Vec::new(), Vec::new()),
+    let keys = crate::ingress_tls::read_keys(root);
+    let (challenges, certificates) = if keys.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let challenges = crate::ingress_tls::parse_challenges(&query(
+            crate::ingress_tls::challenges_query_sql(),
+        )?);
+        let stored = crate::ingress_tls::parse_certificates(&query(
+            crate::ingress_tls::certificates_query_sql(),
+        )?);
+        let hosts = routes
+            .routes
+            .iter()
+            .filter(|route| !route.http_only)
+            .map(|route| route.host.as_str())
+            .collect::<HashSet<_>>();
+        let certificates = crate::ingress_tls::write_certificates(
+            root,
+            &keys,
+            &stored,
+            &hosts,
+            crate::network::unix_seconds(),
+        )?;
+        (challenges, certificates)
     };
     let config = render_caddy_config(
         &routes.routes,

@@ -1801,6 +1801,7 @@ fn system_info(sentinel_version: &str, system: &mut System) -> SystemInfoResult 
         load_average_five: Some(load.five),
         load_average_fifteen: Some(load.fifteen),
         ingress_certificates: crate::ingress_tls::issuer_statuses(std::path::Path::new("/")),
+        ingress_tls_key_id: crate::ingress_tls::issuer_key_id(std::path::Path::new("/")),
         gpu_cdi_devices: gpus.devices,
         gpu_cdi_check: gpus.check,
         runtime_events: Some(crate::runtime_events::status().into()),
