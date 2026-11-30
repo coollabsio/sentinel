@@ -450,8 +450,10 @@ async fn revoking_a_server_refuses_its_earlier_credentials_and_closes_its_connec
         Some(sentinel_protocol::control::v1::control_message::Message::ShutdownHint(_))
     ));
     assert!(registry.get("server-1").await.is_none());
+    // The revoke reads its own clock, which can be a second after `now`.
+    let after = now_millis() / 1_000;
     assert!(registry.is_revoked("server-1", now));
-    assert!(!registry.is_revoked("server-1", now + 1));
+    assert!(!registry.is_revoked("server-1", after + 1));
     assert!(!registry.is_revoked("server-2", now));
     server.abort();
 }
