@@ -260,7 +260,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let push_status = push::SharedPushStatus::default();
 
     let docker = docker::DockerClient::new()?;
-    let payload = push::PayloadBuilder::new(docker.clone(), store.clone());
+    let payload = push::PayloadBuilder::new(
+        docker.clone(),
+        store.clone(),
+        api::routes::summary::host_summary_json,
+    );
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let mut services = tokio::task::JoinSet::new();

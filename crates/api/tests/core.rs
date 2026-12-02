@@ -106,6 +106,7 @@ fn test_state() -> std::sync::Arc<api::AppState> {
         payload: push::PayloadBuilder::new(
             docker::DockerClient::new().unwrap(),
             store::Store::open_in_memory().unwrap(),
+            api::routes::summary::host_summary_json,
         ),
     })
 }

@@ -157,7 +157,13 @@ pub fn error_message(error: &PushError) -> String {
 pub struct PayloadBuilder {
     docker: DockerClient,
     store: Store,
+    host_summary_json: HostSummaryJson,
 }
+
+/// Maps the stored host summary rows to the `GET /api/summary` body. The api
+/// crate owns that wire shape and depends on this crate, so it passes the
+/// mapping in.
+pub type HostSummaryJson = fn(store::HostSummaryRows) -> serde_json::Value;
 
 /// Reads the PEM CA certificates at PUSH_ENDPOINT_CA_PATH. The HTTP clients
 /// add them to the system roots, so a public certificate still verifies.
@@ -280,14 +286,19 @@ impl Pusher {
 }
 
 impl PayloadBuilder {
-    pub fn new(docker: DockerClient, store: Store) -> Self {
-        Self { docker, store }
+    pub fn new(docker: DockerClient, store: Store, host_summary_json: HostSummaryJson) -> Self {
+        Self {
+            docker,
+            store,
+            host_summary_json,
+        }
     }
 
     pub async fn build(&self) -> Result<serde_json::Value, PushError> {
         let (containers, failures) = self.container_data().await?;
         let used_percentage = fs_usage::root_used_percentage()?;
         let (filesystem_usage, container_storage) = self.storage_data().await;
+        let summary = self.summary_data().await;
 
         // `filesystem_usage` and `container_storage` are additive: Coolify
         // validates only `containers` and reads other keys with data_get(), so
@@ -302,7 +313,25 @@ impl PayloadBuilder {
             "filesystem_usage": filesystem_usage,
             "container_storage": container_storage,
             "snapshot": snapshot_metadata(failures),
+            "summary": summary,
         }))
+    }
+
+    /// The latest stored host rows in the `GET /api/summary` shape. A read
+    /// failure logs and sends `null` rather than failing the whole push.
+    async fn summary_data(&self) -> serde_json::Value {
+        let store = self.store.clone();
+        match tokio::task::spawn_blocking(move || store.host_summary()).await {
+            Ok(Ok(rows)) => (self.host_summary_json)(rows),
+            Ok(Err(e)) => {
+                tracing::warn!(error = %e, "failed to read host summary for push");
+                serde_json::Value::Null
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "host summary read task panicked");
+                serde_json::Value::Null
+            }
+        }
     }
 
     /// Reads the latest stored storage rows (never samples live — the `du`-walk
