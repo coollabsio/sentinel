@@ -21,6 +21,9 @@ const MAX_CONCURRENT_INSPECTS: usize = 10;
 /// body echoed in `PushError::Status` can't bloat `/api/push-status`.
 pub const MAX_ERROR_CHARS: usize = 500;
 
+/// Window of the `host_usage` averages and peaks.
+const HOST_USAGE_WINDOW_SECONDS: i64 = 3600;
+
 /// Upper bound on a `Retry-After` wait, so a wrong header cannot stop pushes for days.
 const MAX_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
@@ -158,6 +161,8 @@ pub struct PayloadBuilder {
     docker: DockerClient,
     store: Store,
     host_summary_json: HostSummaryJson,
+    /// Logical CPUs of the host, the CPUs the collector's CPU percent averages over.
+    cpu_count: Option<usize>,
 }
 
 /// Maps the stored host summary rows to the `GET /api/summary` body. The api
@@ -287,10 +292,15 @@ impl Pusher {
 
 impl PayloadBuilder {
     pub fn new(docker: DockerClient, store: Store, host_summary_json: HostSummaryJson) -> Self {
+        let system = sysinfo::System::new_with_specifics(
+            sysinfo::RefreshKind::nothing().with_cpu(sysinfo::CpuRefreshKind::nothing()),
+        );
+        let cpu_count = Some(system.cpus().len()).filter(|&n| n > 0);
         Self {
             docker,
             store,
             host_summary_json,
+            cpu_count,
         }
     }
 
@@ -299,6 +309,7 @@ impl PayloadBuilder {
         let used_percentage = fs_usage::root_used_percentage()?;
         let (filesystem_usage, container_storage) = self.storage_data().await;
         let summary = self.summary_data().await;
+        let host_usage = self.host_usage_data().await;
 
         // `filesystem_usage` and `container_storage` are additive: Coolify
         // validates only `containers` and reads other keys with data_get(), so
@@ -314,6 +325,7 @@ impl PayloadBuilder {
             "container_storage": container_storage,
             "snapshot": snapshot_metadata(failures),
             "summary": summary,
+            "host_usage": host_usage,
         }))
     }
 
@@ -332,6 +344,43 @@ impl PayloadBuilder {
                 serde_json::Value::Null
             }
         }
+    }
+
+    /// Average and peak of host CPU and memory over the last
+    /// `HOST_USAGE_WINDOW_SECONDS`, so Coolify can show sustained load rather
+    /// than one sample. A read failure logs and sends `null` rather than
+    /// failing the whole push.
+    async fn host_usage_data(&self) -> serde_json::Value {
+        let store = self.store.clone();
+        let since =
+            OffsetDateTime::now_utc().unix_timestamp() * 1_000 - HOST_USAGE_WINDOW_SECONDS * 1_000;
+        let window = match tokio::task::spawn_blocking(move || store.host_usage_window(since)).await
+        {
+            Ok(Ok(window)) => window,
+            Ok(Err(e)) => {
+                tracing::warn!(error = %e, "failed to read host usage for push");
+                return serde_json::Value::Null;
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "host usage read task panicked");
+                return serde_json::Value::Null;
+            }
+        };
+        let round2 = |v: f64| (v * 100.0).round() / 100.0;
+        serde_json::json!({
+            "window_seconds": HOST_USAGE_WINDOW_SECONDS,
+            "cpu_count": self.cpu_count,
+            "cpu": window.cpu.map(|s| serde_json::json!({
+                "avg_percent": round2(s.avg),
+                "max_percent": s.max,
+                "samples": s.samples,
+            })),
+            "memory": window.memory.map(|s| serde_json::json!({
+                "avg_used_percent": round2(s.avg),
+                "max_used_percent": s.max,
+                "samples": s.samples,
+            })),
+        })
     }
 
     /// Reads the latest stored storage rows (never samples live — the `du`-walk

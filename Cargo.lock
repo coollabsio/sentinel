@@ -2075,6 +2075,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "sysinfo",
  "tempfile",
  "thiserror",
  "time",

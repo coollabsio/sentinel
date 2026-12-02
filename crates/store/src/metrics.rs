@@ -158,6 +158,22 @@ pub struct HostSummaryRows {
     pub host: Option<HostStatusRow>,
 }
 
+/// Average, peak and count of one host series over a time window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UsageStats {
+    pub avg: f64,
+    pub max: f64,
+    pub samples: u64,
+}
+
+/// Host CPU percent and memory used percent over a window. Each is `None`
+/// when its table has no rows in the window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HostUsageWindow {
+    pub cpu: Option<UsageStats>,
+    pub memory: Option<UsageStats>,
+}
+
 /// One container's latest sample of each metric, joined by id in Rust from
 /// three latest-row-per-id queries. Any metric with no rows for the container
 /// is `None`; `latest_time` is the newest `time` across whichever are present.
@@ -795,6 +811,36 @@ impl Store {
                 network,
                 load,
                 host,
+            })
+        })
+    }
+
+    /// Average, peak and count of host CPU percent and memory used percent
+    /// for rows with `time >= since` (millis), in one reader-lock hold. Both
+    /// tables key on `time`, so each query is a range scan of the window.
+    pub fn host_usage_window(&self, since: i64) -> Result<HostUsageWindow, StoreError> {
+        self.with_reader(|c| {
+            let stats = |sql: &str| -> Result<Option<UsageStats>, StoreError> {
+                let mut stmt = c.prepare_cached(sql)?;
+                let (avg, max, samples): (Option<f64>, Option<f64>, i64) =
+                    stmt.query_row([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+                Ok(match (avg, max) {
+                    (Some(avg), Some(max)) if samples > 0 => Some(UsageStats {
+                        avg,
+                        max,
+                        samples: samples as u64,
+                    }),
+                    _ => None,
+                })
+            };
+            Ok(HostUsageWindow {
+                cpu: stats(
+                    "SELECT AVG(percent), MAX(percent), COUNT(*) FROM cpu_usage WHERE time >= ?1",
+                )?,
+                memory: stats(
+                    "SELECT AVG(used_percent), MAX(used_percent), COUNT(*) \
+                     FROM memory_usage WHERE time >= ?1",
+                )?,
             })
         })
     }

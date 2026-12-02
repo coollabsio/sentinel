@@ -10,6 +10,7 @@ store = { path = "../store" }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo.workspace = true
 thiserror.workspace = true
 time = { workspace = true, features = ["formatting", "parsing", "macros", "serde"] }
 tokio.workspace = true

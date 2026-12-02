@@ -90,8 +90,10 @@ pub struct PushPayloadBody {
     #[schema(example = "1.0.0")]
     pub version: String,
     /// The push body: `containers`, `filesystem_usage_root`, `filesystem_usage`,
-    /// `container_storage`, `snapshot` and `summary` (the `GET /api/summary`
-    /// body, or null when the store cannot be read).
+    /// `container_storage`, `snapshot`, `summary` (the `GET /api/summary`
+    /// body, or null when the store cannot be read) and `host_usage` (average
+    /// and peak host CPU and memory over the last hour, or null when the store
+    /// cannot be read).
     #[schema(value_type = Object)]
     pub payload: serde_json::Value,
 }
