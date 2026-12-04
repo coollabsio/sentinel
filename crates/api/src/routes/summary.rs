@@ -51,6 +51,16 @@ async fn summary(State(state): State<Arc<AppState>>) -> Response {
     let store = state.store.clone();
     let result = tokio::task::spawn_blocking(move || store.host_summary()).await;
     drop(permit);
+    match result {
+        Ok(Ok(rows)) => Json(host_summary(rows, state.config.debug)).into_response(),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e),
+    }
+}
+
+/// The `GET /api/summary` body. The push payload sends it too, through
+/// [`host_summary_json`], so both stay one wire shape.
+pub fn host_summary(rows: store::HostSummaryRows, debug: bool) -> HostSummary {
     let store::HostSummaryRows {
         cpu,
         memory,
@@ -58,14 +68,8 @@ async fn summary(State(state): State<Arc<AppState>>) -> Response {
         network,
         load,
         host,
-    } = match result {
-        Ok(Ok(v)) => v,
-        Ok(Err(e)) => return internal_error(e),
-        Err(e) => return internal_error(e),
-    };
-
-    let debug = state.config.debug;
-    let body = HostSummary {
+    } = rows;
+    HostSummary {
         // Matches /api/cpu/current: numeric percent, no human_friendly_time.
         cpu: cpu.map(|r| CpuCurrent {
             time: r.time.to_string(),
@@ -95,8 +99,13 @@ async fn summary(State(state): State<Arc<AppState>>) -> Response {
             swap_used_percent: r.swap_used_percent,
             human_friendly_time: debug.then(|| format_millis(r.time)),
         }),
-    };
-    Json(body).into_response()
+    }
+}
+
+/// [`push::HostSummaryJson`] for `push::PayloadBuilder`: the summary body
+/// without the debug-only fields.
+pub fn host_summary_json(rows: store::HostSummaryRows) -> serde_json::Value {
+    serde_json::to_value(host_summary(rows, false)).unwrap_or(serde_json::Value::Null)
 }
 
 /// One row per container, each carrying its latest cpu/memory/disk/network
