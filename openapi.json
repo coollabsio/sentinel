@@ -2794,7 +2794,7 @@
         "properties": {
           "payload": {
             "type": "object",
-            "description": "The push body: `containers`, `filesystem_usage_root`, `filesystem_usage`,\n`container_storage` and `snapshot`."
+            "description": "The push body: `containers`, `filesystem_usage_root`, `filesystem_usage`,\n`container_storage`, `snapshot`, `summary` (the `GET /api/summary`\nbody, or null when the store cannot be read) and `host_usage` (average\nand peak host CPU and memory over the last hour, or null when the store\ncannot be read)."
           },
           "version": {
             "type": "string",

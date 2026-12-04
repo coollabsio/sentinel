@@ -56,7 +56,11 @@ async fn fetch(uri: &str) -> serde_json::Value {
         analytics: None,
         geoip_attribution: Arc::new(std::sync::RwLock::new(None)),
         push_status: Default::default(),
-        payload: push::PayloadBuilder::new(docker::DockerClient::new().unwrap(), store),
+        payload: push::PayloadBuilder::new(
+            docker::DockerClient::new().unwrap(),
+            store,
+            api::routes::summary::host_summary_json,
+        ),
     });
 
     let res = api::router(state)

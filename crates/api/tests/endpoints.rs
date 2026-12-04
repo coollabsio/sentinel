@@ -42,7 +42,11 @@ fn state(debug: bool) -> Arc<AppState> {
         analytics: None,
         geoip_attribution: std::sync::Arc::new(std::sync::RwLock::new(None)),
         push_status: Default::default(),
-        payload: push::PayloadBuilder::new(docker::DockerClient::new().unwrap(), store),
+        payload: push::PayloadBuilder::new(
+            docker::DockerClient::new().unwrap(),
+            store,
+            api::routes::summary::host_summary_json,
+        ),
     })
 }
 
@@ -305,7 +309,11 @@ async fn cpu_history_returns_empty_array_not_null() {
         analytics: None,
         geoip_attribution: std::sync::Arc::new(std::sync::RwLock::new(None)),
         push_status: Default::default(),
-        payload: push::PayloadBuilder::new(docker::DockerClient::new().unwrap(), store),
+        payload: push::PayloadBuilder::new(
+            docker::DockerClient::new().unwrap(),
+            store,
+            api::routes::summary::host_summary_json,
+        ),
     });
     let (s, j) = get(router(st), "/api/cpu/history", Some("secret")).await;
     assert_eq!(s, StatusCode::OK);
