@@ -858,6 +858,11 @@ message ImageBuildRequest {
   bool skip_submodules = 23;
   bool skip_lfs = 24;
   bool full_history = 25;
+  // The username that Git sends with `git_https_token`, for example "oauth2"
+  // for a GitLab OAuth token. Empty is "x-access-token". Only with
+  // `git_https_token`. 1 to 64 ASCII letters, digits, `.`, `_`, or `-`. Needs
+  // `image.build.git_https_username.v1`.
+  string git_https_username = 26;
 }
 
 message ImageBuildResult {

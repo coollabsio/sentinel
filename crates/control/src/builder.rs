@@ -454,18 +454,34 @@ fn valid_relative_path(value: &str) -> bool {
 #[derive(Clone, Copy)]
 enum GitCredential<'a> {
     None,
-    HttpsToken(&'a str),
+    /// An empty username is "x-access-token".
+    HttpsToken {
+        token: &'a str,
+        username: &'a str,
+    },
     SshKey(&'a str),
 }
 
 impl<'a> GitCredential<'a> {
     fn of(request: &'a ImageBuildRequest) -> Result<Self, String> {
+        let username = request.git_https_username.as_str();
+        if !username.is_empty() {
+            if request.git_https_token.is_empty() {
+                return Err("A Git HTTPS username needs a Git HTTPS token.".into());
+            }
+            if !valid_https_username(username) {
+                return Err(
+                    "The Git HTTPS username must be 1 to 64 ASCII letters, digits, `.`, `_`, or `-`."
+                        .into(),
+                );
+            }
+        }
         match (
             request.git_https_token.as_str(),
             request.git_ssh_private_key.as_str(),
         ) {
             ("", "") => Ok(Self::None),
-            (token, "") if valid_https_token(token) => Ok(Self::HttpsToken(token)),
+            (token, "") if valid_https_token(token) => Ok(Self::HttpsToken { token, username }),
             ("", key) if valid_ssh_private_key(key) => Ok(Self::SshKey(key)),
             ("", _) => Err("The Git SSH private key is invalid.".into()),
             (_, "") => Err("The Git HTTPS token is invalid.".into()),
@@ -473,15 +489,31 @@ impl<'a> GitCredential<'a> {
         }
     }
 
-    /// The file name under [`GIT_CREDENTIAL_MOUNT`]; the entrypoint picks the
-    /// Git transport by the file that exists.
-    fn file_name(self) -> Option<&'static str> {
+    /// The file names under [`GIT_CREDENTIAL_MOUNT`] and their contents; the
+    /// entrypoint picks the Git transport by the file that exists.
+    fn files(self) -> Vec<(&'static str, String)> {
         match self {
-            Self::None => None,
-            Self::HttpsToken(_) => Some("token"),
-            Self::SshKey(_) => Some("ssh-key"),
+            Self::None => vec![],
+            Self::HttpsToken { token, username } => {
+                let mut files = vec![("token", token.to_string())];
+                if !username.is_empty() {
+                    files.push(("username", username.to_string()));
+                }
+                files
+            }
+            // OpenSSH needs the final newline and no carriage returns.
+            Self::SshKey(key) => vec![("ssh-key", format!("{}\n", key.replace('\r', "").trim()))],
         }
     }
+}
+
+/// The helper of the entrypoint prints it after `username=`, so no character
+/// may end the line or reach the shell.
+fn valid_https_username(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._-".contains(character))
 }
 
 fn valid_https_token(value: &str) -> bool {
@@ -635,6 +667,7 @@ fn validate_inline_dockerfile(request: &ImageBuildRequest) -> Result<(), String>
         &request.base_directory,
         &request.dockerfile_path,
         &request.git_https_token,
+        &request.git_https_username,
         &request.git_ssh_private_key,
     ];
     if request.source_type != "dockerfile" || git_fields.iter().any(|field| !field.is_empty()) {
@@ -734,7 +767,7 @@ fn validate_git_source(request: &ImageBuildRequest) -> Result<(), String> {
                 "The repository URL must be a public https:// URL without credentials.".into(),
             );
         }
-        GitCredential::HttpsToken(_) if !valid_repository_url(&request.repository_url) => {
+        GitCredential::HttpsToken { .. } if !valid_repository_url(&request.repository_url) => {
             return Err("The repository URL must be an https:// URL without credentials.".into());
         }
         GitCredential::SshKey(_)
@@ -842,13 +875,7 @@ fn write_build_inputs(root: &Path, request: &ImageBuildRequest) -> Result<bool, 
         wrote = true;
         write_input_file(&dir.join(relative), contents)
     };
-    let credential_contents = match credential {
-        GitCredential::None => None,
-        GitCredential::HttpsToken(token) => Some(token.to_string()),
-        // OpenSSH needs the final newline and no carriage returns.
-        GitCredential::SshKey(key) => Some(format!("{}\n", key.replace('\r', "").trim())),
-    };
-    if let (Some(file_name), Some(contents)) = (credential.file_name(), credential_contents) {
+    for (file_name, contents) in credential.files() {
         write(file_name, contents.as_bytes())?;
     }
     if !request.push_username.is_empty() {
@@ -975,9 +1002,9 @@ pub(crate) fn build_arguments(root: &Path, request: &ImageBuildRequest) -> Vec<S
         "--volume".into(),
         format!("{}:/run/buildkit", socket_dir(root).display()),
     ]);
-    if let Some(file_name) = GitCredential::of(request)
-        .ok()
-        .and_then(GitCredential::file_name)
+    for (file_name, _) in GitCredential::of(request)
+        .map(GitCredential::files)
+        .unwrap_or_default()
     {
         arguments.extend([
             "--volume".into(),
@@ -1496,8 +1523,8 @@ mod tests {
         )
     }
 
-    /// Whether `git credential fill` gives the token of the home for a URL.
-    fn token_for(home: &Path, url: &str) -> bool {
+    /// The answer of `git credential fill` in the home for a URL.
+    fn credential_fill(home: &Path, url: &str) -> String {
         let mut child = Command::new("git")
             .args(["credential", "fill"])
             .env("HOME", home)
@@ -1513,8 +1540,64 @@ mod tests {
             format!("url={url}\n\n").as_bytes(),
         )
         .unwrap();
-        String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout)
-            .contains("password=t0ken")
+        String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned()
+    }
+
+    /// Whether `git credential fill` gives the token of the home for a URL.
+    fn token_for(home: &Path, url: &str) -> bool {
+        credential_fill(home, url).contains("password=t0ken")
+    }
+
+    #[test]
+    fn the_git_https_username_replaces_x_access_token() {
+        let url = "https://git.example.com/acme/api.git";
+        let (_, _, home) = run_entrypoint_git_steps(("token", "t0ken"), &[]);
+        let answer = credential_fill(home.path(), url);
+        assert!(answer.contains("username=x-access-token\n"), "{answer}");
+
+        std::fs::write(home.path().join("git-credential/username"), "oauth2").unwrap();
+        let answer = credential_fill(home.path(), url);
+        assert!(answer.contains("username=oauth2\n"), "{answer}");
+        assert!(answer.contains("password=t0ken\n"), "{answer}");
+    }
+
+    #[test]
+    fn mounts_a_valid_git_https_username_and_rejects_others() {
+        let build = |token: &str, username: &str| ImageBuildRequest {
+            git_https_token: token.into(),
+            git_https_username: username.into(),
+            ..dockerfile_build("")
+        };
+        let request = build("t0ken", "oauth2");
+        assert_eq!(validate_build(&request), Ok(()));
+        let arguments = build_arguments(Path::new("/"), &request);
+        for file in ["token", "username"] {
+            assert!(
+                arguments.iter().any(|argument| argument
+                    .ends_with(&format!("/b1/{file}:/run/coolify-git/{file}:ro"))),
+                "{file}"
+            );
+        }
+        assert!(
+            !build_arguments(Path::new("/"), &build("t0ken", ""))
+                .iter()
+                .any(|argument| argument.contains("/run/coolify-git/username"))
+        );
+
+        for username in ["a b", "oauth2\nx", "a'b", "a$(id)", "a=b", &"a".repeat(65)] {
+            assert_eq!(
+                validate_build(&build("t0ken", username)),
+                Err(
+                    "The Git HTTPS username must be 1 to 64 ASCII letters, digits, `.`, `_`, or `-`."
+                        .into()
+                ),
+                "{username}"
+            );
+        }
+        assert_eq!(
+            validate_build(&build("", "oauth2")),
+            Err("A Git HTTPS username needs a Git HTTPS token.".into())
+        );
     }
 
     #[test]

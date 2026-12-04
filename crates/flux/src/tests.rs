@@ -2463,6 +2463,82 @@ async fn image_build_route_refuses_an_untrusted_source_without_the_capability() 
 }
 
 #[tokio::test]
+async fn image_build_route_passes_the_git_https_username_only_to_a_sentinel_with_the_capability() {
+    let registry = ConnectionRegistry::default();
+    let (old_sender, _old_receiver) = tokio::sync::mpsc::channel(1);
+    registry
+        .insert(
+            "server-old",
+            "connection-1",
+            old_sender,
+            1,
+            vec![sentinel_protocol::CAPABILITY_IMAGE_BUILD.into()],
+        )
+        .await;
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+    registry
+        .insert(
+            "server-1",
+            "connection-2",
+            sender,
+            1,
+            vec![
+                sentinel_protocol::CAPABILITY_IMAGE_BUILD.into(),
+                sentinel_protocol::CAPABILITY_IMAGE_BUILD_GIT_HTTPS_USERNAME.into(),
+            ],
+        )
+        .await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(serve_internal_api(
+        listener,
+        registry.clone(),
+        "internal-secret".into(),
+    ));
+    let post = |server_id: &str| {
+        reqwest::Client::new()
+            .post(format!("http://{address}/v1/commands/image.build"))
+            .bearer_auth("internal-secret")
+            .json(&serde_json::json!({
+                "server_id": server_id,
+                "command_id": "build-1",
+                "build_id": "b1",
+                "builder_image": "ghcr.io/coollabsio/coolify-builder:1.0.0",
+                "repository_url": "https://gitlab.com/acme/api.git",
+                "commit_sha": "a".repeat(40),
+                "source_type": "dockerfile",
+                "image": "localhost/api:1",
+                "git_https_token": "token",
+                "git_https_username": "oauth2",
+            }))
+            .send()
+    };
+
+    // An older Sentinel would send the token as `x-access-token`.
+    let response = post("server-old").await.unwrap();
+    assert_eq!(response.status(), reqwest::StatusCode::CONFLICT);
+
+    let request = tokio::spawn(post("server-1"));
+    let command = tokio::time::timeout(std::time::Duration::from_secs(5), receiver.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let Some(sentinel_protocol::control::v1::control_message::Message::Command(command)) =
+        command.message
+    else {
+        panic!("expected a command");
+    };
+    let Some(sentinel_protocol::control::v1::command::Payload::ImageBuild(build)) = command.payload
+    else {
+        panic!("expected an image build");
+    };
+    assert_eq!(build.git_https_username, "oauth2");
+    assert_eq!(build.git_https_token, "token");
+    request.abort();
+    server.abort();
+}
+
+#[tokio::test]
 async fn ingress_reconcile_route_sends_route_options_only_to_a_sentinel_with_the_capability() {
     use sentinel_protocol::control::v1::{
         IngressHeader, command::Payload, control_message::Message,

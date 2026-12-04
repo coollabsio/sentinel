@@ -71,7 +71,8 @@ secrets_dir=/run/coolify-build/secrets
 
 step() { printf '==> %s\n' "$*"; }
 
-# A private repository comes with one read-only file from Sentinel. The
+# A private repository comes with one read-only file from Sentinel, and an
+# HTTPS token with an optional `username` file next to it. The
 # credential stays in it: never in a URL, an argument, or the environment, so
 # Git output cannot show it. The helper answers only for the repository host,
 # so a submodule or redirect to another host never gets the token. For an
@@ -83,7 +84,7 @@ git_credentials=${COOLIFY_GIT_CREDENTIALS:-/run/coolify-git}
 ssh_options='-o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
 key_ssh="ssh -i $git_credentials/ssh-key $ssh_options"
 if [ -f "$git_credentials/token" ]; then
-  helper="!f() { test \"\$1\" = get || return 0; echo username=x-access-token; echo \"password=\$(cat '$git_credentials/token')\"; }; f"
+  helper="!f() { test \"\$1\" = get || return 0; if test -f '$git_credentials/username'; then echo \"username=\$(cat '$git_credentials/username')\"; else echo username=x-access-token; fi; echo \"password=\$(cat '$git_credentials/token')\"; }; f"
   if [ -n "$untrusted" ]; then
     path=${repository%/}
     path=${path%.git}

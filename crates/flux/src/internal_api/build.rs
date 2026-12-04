@@ -14,7 +14,8 @@ use sentinel_protocol::control::v1::{
     ImagePruneRequest, ImageServeRequest,
 };
 use sentinel_protocol::{
-    CAPABILITY_BUILDER_RECONCILE, CAPABILITY_IMAGE_BUILD, CAPABILITY_IMAGE_BUILD_UNTRUSTED_SOURCE,
+    CAPABILITY_BUILDER_RECONCILE, CAPABILITY_IMAGE_BUILD,
+    CAPABILITY_IMAGE_BUILD_GIT_HTTPS_USERNAME, CAPABILITY_IMAGE_BUILD_UNTRUSTED_SOURCE,
     CAPABILITY_IMAGE_FETCH, CAPABILITY_IMAGE_LOAD, CAPABILITY_IMAGE_PRUNE, CAPABILITY_IMAGE_SERVE,
 };
 use serde::Deserialize;
@@ -43,6 +44,8 @@ pub(super) struct ImageBuildApiRequest {
     image: String,
     #[serde(default)]
     git_https_token: String,
+    #[serde(default)]
+    git_https_username: String,
     #[serde(default)]
     git_ssh_private_key: String,
     #[serde(default)]
@@ -101,18 +104,32 @@ pub(super) async fn image_build(
     headers: HeaderMap,
     Json(request): Json<ImageBuildApiRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    // An older Sentinel ignores `untrusted_source` and would give the Git
-    // credential to the submodules of the source.
-    if request.untrusted_source {
+    // An older Sentinel ignores these fields: it would give the Git credential
+    // to the submodules of the source, or send the token as `x-access-token`.
+    let required: Vec<&str> = [
+        (
+            request.untrusted_source,
+            CAPABILITY_IMAGE_BUILD_UNTRUSTED_SOURCE,
+        ),
+        (
+            !request.git_https_username.is_empty(),
+            CAPABILITY_IMAGE_BUILD_GIT_HTTPS_USERNAME,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(used, capability)| used.then_some(capability))
+    .collect();
+    if !required.is_empty() {
         super::authorize(&state.token, &headers)?;
         let Some(connection) = state.registry.get(&request.server_id).await else {
             return Err(dispatch_error(CommandDispatchError::Offline).into());
         };
-        if !connection
-            .capabilities
-            .iter()
-            .any(|capability| capability == CAPABILITY_IMAGE_BUILD_UNTRUSTED_SOURCE)
-        {
+        if !required.iter().all(|required| {
+            connection
+                .capabilities
+                .iter()
+                .any(|capability| capability == required)
+        }) {
             return Err(dispatch_error(CommandDispatchError::Unsupported).into());
         }
     }
@@ -132,6 +149,7 @@ pub(super) async fn image_build(
             dockerfile_path: request.dockerfile_path,
             image: request.image,
             git_https_token: request.git_https_token,
+            git_https_username: request.git_https_username,
             git_ssh_private_key: request.git_ssh_private_key,
             push_image: request.push_image,
             push_username: request.push_username,
