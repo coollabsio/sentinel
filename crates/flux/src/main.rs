@@ -62,7 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let service = AgentService::new(verifier, registry.clone(), reporter, transport);
     let internal_listen: SocketAddr = std::env::var("FLUX_INTERNAL_LISTEN_ADDR")
-        .unwrap_or_else(|_| "0.0.0.0:7080".into())
+        .unwrap_or_else(|_| "127.0.0.1:7080".into())
         .parse()?;
     let internal_token = required("FLUX_INTERNAL_TOKEN")?;
     let internal_listener = tokio::net::TcpListener::bind(internal_listen).await?;
