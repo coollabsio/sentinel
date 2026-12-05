@@ -166,6 +166,13 @@ for file in "$args_dir"/* "$secrets_dir"/*; do
     *) set -- "$@" --secret "id=$key,src=$file"; secret_keys="$secret_keys $key" ;;
   esac
 done
+# BuildKit does not see a changed secret value: each build type adds this
+# hash to the cache key of the steps after it.
+secrets_hash=''
+if [ -n "$secret_keys" ]; then
+  secrets_hash=$(for key in $secret_keys; do printf '%s\n' "$key"; cat "$(variable_file "$key")"; printf '\n'; done | sha256sum)
+  secrets_hash=${secrets_hash%% *}
+fi
 
 context=$source_dir/${base_directory:-.}
 [ -d "$context" ] || { echo "error: the base directory ${base_directory:-.} does not exist" >&2; exit 1; }
@@ -188,6 +195,22 @@ case "$type" in
     fi
     [ -n "$static_root" ] && { echo "error: --static-root needs --type railpack" >&2; exit 2; }
     [ -z "$target" ] || set -- "$@" --opt "target=$target"
+    if [ -n "$secrets_hash" ]; then
+      # A copy of the Dockerfile declares the hash after each FROM, so a
+      # changed secret runs the steps again (as Coolify v4 does). A FROM that
+      # continues on the next line gets it after its last line.
+      patched_dir=/home/build/dockerfile
+      mkdir -p "$patched_dir"
+      dockerfile_name=$(basename "$dockerfile")
+      awk 'pending && !/\\[[:space:]]*$/ { print; print "ARG COOLIFY_BUILD_SECRETS_HASH"; pending = 0; next }
+        pending { print; next }
+        toupper($0) ~ /^[[:space:]]*FROM[[:space:]]/ { print; if ($0 ~ /\\[[:space:]]*$/) { pending = 1 } else { print "ARG COOLIFY_BUILD_SECRETS_HASH" }; next }
+        { print }' "$dockerfile_dir/$dockerfile_name" > "$patched_dir/$dockerfile_name"
+      # The frontend reads a Dockerfile-specific ignore file next to the Dockerfile.
+      [ ! -f "$dockerfile_dir/$dockerfile_name.dockerignore" ] || cp "$dockerfile_dir/$dockerfile_name.dockerignore" "$patched_dir/"
+      dockerfile_dir=$patched_dir
+      set -- "$@" --opt "build-arg:COOLIFY_BUILD_SECRETS_HASH=$secrets_hash"
+    fi
     # build OUTPUT METADATA [OPTION...]
     build() {
       build_output=$1 build_metadata=$2
@@ -247,12 +270,8 @@ case "$type" in
       railpack prepare "$context" $static_env $(for key in $secret_keys; do printf -- '--env %s ' "$key"; done) \
         --plan-out "$plan_dir/railpack-plan.json" --info-out "$plan_dir/info.json"
     )
-    # BuildKit does not see a changed secret value, so Railpack mounts this
-    # hash into the layers that use secrets.
-    if [ -n "$secret_keys" ]; then
-      secrets_hash=$(for key in $secret_keys; do printf '%s\n' "$key"; cat "$(variable_file "$key")"; printf '\n'; done | sha256sum)
-      set -- "$@" --opt "build-arg:secrets-hash=${secrets_hash%% *}"
-    fi
+    # Railpack mounts this hash into the layers that use secrets.
+    [ -z "$secrets_hash" ] || set -- "$@" --opt "build-arg:secrets-hash=$secrets_hash"
     step "Building with Railpack"
     build() {
       build_output=$1 build_metadata=$2

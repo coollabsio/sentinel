@@ -1,5 +1,8 @@
 use serde::Serialize;
 
+/// Attempts to deliver a `connected` event, with a backoff of 1 s and 2 s.
+const CONNECTED_ATTEMPTS: u32 = 3;
+
 #[derive(Clone)]
 pub struct EventReporter {
     client: reqwest::Client,
@@ -95,20 +98,36 @@ impl EventReporter {
         connection: ConnectedEvent<'_>,
         workload_set: Option<WorkloadSetState<'_>>,
     ) {
-        self.send(Event {
-            event: "connected",
-            server_id: connection.server_id,
-            connection_id: connection.connection_id,
-            sentinel_version: Some(connection.sentinel_version),
-            protocol_version: Some(connection.protocol_version),
-            trust_bundle_version: Some(connection.trust_bundle_version),
-            transport: Some(connection.transport),
-            capabilities: Some(connection.capabilities),
-            workload_generation: workload_set.map(|set| set.generation),
-            workload_set_hash: workload_set.map(|set| set.set_hash),
-            ..Default::default()
-        })
-        .await;
+        // Coolify sees the connection only through this event, so a lost
+        // one is sent again. The stream task waits, which keeps it ahead of
+        // the heartbeats and the `disconnected` event of this connection.
+        let mut delay = std::time::Duration::from_secs(1);
+        for attempt in 1..=CONNECTED_ATTEMPTS {
+            let delivered = self
+                .send(Event {
+                    event: "connected",
+                    server_id: connection.server_id,
+                    connection_id: connection.connection_id,
+                    sentinel_version: Some(connection.sentinel_version),
+                    protocol_version: Some(connection.protocol_version),
+                    trust_bundle_version: Some(connection.trust_bundle_version),
+                    transport: Some(connection.transport),
+                    capabilities: Some(connection.capabilities),
+                    workload_generation: workload_set.map(|set| set.generation),
+                    workload_set_hash: workload_set.map(|set| set.set_hash),
+                    ..Default::default()
+                })
+                .await;
+            if delivered || attempt == CONNECTED_ATTEMPTS || !self.is_configured() {
+                return;
+            }
+            tokio::time::sleep(delay).await;
+            delay *= 2;
+        }
+    }
+
+    fn is_configured(&self) -> bool {
+        self.endpoint.is_some() && self.token.is_some()
     }
 
     pub async fn heartbeat(

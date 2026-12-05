@@ -327,6 +327,15 @@ fn table_needs_write<T: Ord + Clone>(
     if requested == existing {
         return Ok(false);
     }
+    // Rows of one revision replicate one by one, so a Node that just joined can
+    // hold only part of them. Writing the missing rows is safe; a stored row
+    // that the request does not have is a real conflict.
+    if existing
+        .iter()
+        .all(|row| requested.binary_search(row).is_ok())
+    {
+        return Ok(true);
+    }
     Err(format!(
         "Revision {revision} is already stored with different {table}."
     ))
@@ -1935,6 +1944,15 @@ mod tests {
             plan_route_write(&current, &request, 10).unwrap(),
             RouteWrite::Unchanged
         );
+        // Part of the names of the same revision (replication in progress): write them.
+        let partial = StoredRoutes {
+            names: current.names[..1].to_vec(),
+            ..current.clone()
+        };
+        assert!(matches!(
+            plan_route_write(&partial, &request, 10).unwrap(),
+            RouteWrite::Write(_)
+        ));
         // A rename at the same revision conflicts; an older revision is stale.
         let mut renamed = request.clone();
         renamed.names[0].name = "frontend".into();
