@@ -2008,14 +2008,15 @@ pub(crate) fn inspect_corrosion(root: &Path) -> CorrosionInspectResult {
         .status()
         .is_ok_and(|status| status.success());
     let owner_ip = fs::read_to_string("/etc/corrosion/coolify-owner").unwrap_or_default();
-    let resolver_active = Command::new("resolvectl")
-        .arg("status")
-        .output()
-        .is_ok_and(|output| {
-            output.status.success()
-                && String::from_utf8_lossy(&output.stdout).contains(owner_ip.trim())
-                && String::from_utf8_lossy(&output.stdout).contains("~coolify.internal")
-        });
+    let resolver_active = !systemd_resolved_active()
+        || Command::new("resolvectl")
+            .arg("status")
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains(owner_ip.trim())
+                    && String::from_utf8_lossy(&output.stdout).contains("~coolify.internal")
+            });
     let active = corrosion_active && dns_active && resolver_active;
     let cluster_id = read_trimmed_u64("/etc/corrosion/coolify-cluster-id")
         .and_then(|value| u16::try_from(value).ok())
@@ -2243,8 +2244,9 @@ fn reverse_zones_file(zones: &[String]) -> String {
     zones.iter().map(|zone| format!("{zone}\n")).collect()
 }
 
-/// Points systemd-resolved at the discovery DNS for the internal zone and the
-/// cluster reverse zones, and gives the discovery DNS the same reverse zones.
+/// Points systemd-resolved, when it runs, at the discovery DNS for the internal
+/// zone and the cluster reverse zones, and gives the discovery DNS the same
+/// reverse zones.
 /// While the routing changes, the discovery DNS keeps the zones of both the
 /// old and the new routing, so it never forwards a name that is routed to it.
 fn configure_discovery_resolver(
@@ -2263,6 +2265,13 @@ fn configure_discovery_resolver(
         both.dedup();
         write_if_changed(&zones_path, reverse_zones_file(&both).as_bytes(), 0o644)?;
     }
+    // Without systemd-resolved, only the containers use the discovery DNS: they
+    // get it with --dns, and it forwards other names to the host upstream.
+    let commands = if systemd_resolved_active() {
+        commands
+    } else {
+        Vec::new()
+    };
     for arguments in commands {
         run(
             Command::new("resolvectl").args(arguments),
@@ -2295,6 +2304,13 @@ fn stale_discovery_resolvers(root: &Path) -> Vec<AppliedWireguard> {
             current.as_deref() != Some(reverse_zones_file(&zones).as_str())
         })
         .collect()
+}
+
+fn systemd_resolved_active() -> bool {
+    Command::new("systemctl")
+        .args(["is-active", "--quiet", "systemd-resolved.service"])
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn refresh_discovery_resolver(root: &Path) -> Result<(), String> {
