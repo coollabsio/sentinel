@@ -16,7 +16,8 @@ Evidence:
 
 - Fixtures in `internal/collector/testdata/sysinfo` were bind-mounted over
   `/proc` and read by the real Rust `collector::HostSampler`
-  (`testdata/sysinfo/oracle`, run with `oracle/run.sh`). Its output is the
+  (`testdata/sysinfo/oracle` at commit `a20f070`, run with `oracle/run.sh`; see
+  `docs/go-port/oracles.md`). Its output is the
   `*.golden` files. The Go tests compare float bits: 10 CPU readings,
   4 memory+swap rows, 5 load rows, and 3 uptimes match.
 - Mutating the guest subtraction or the MemAvailable fallback fails the

@@ -352,6 +352,8 @@ func stressTargetConcurrency(p profile, peak uint, elapsed, total time.Duration)
 			return peak
 		}
 		return 1
+	case profileMixed, profileSoak:
+		return peak
 	}
 	return peak
 }

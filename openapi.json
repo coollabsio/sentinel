@@ -20,7 +20,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get app dimension breakdown",
-        "description": "Top values of one dimension for one app, summed across every bucket\nin range. A synthetic `__other__` entry absorbs the long tail past\nthe server's top-N cap (TRAFFIC_TOPN). An unrecognized dimension\nreturns an empty array, not an error.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Top values of one dimension for one app, summed across every bucket\nin range. A synthetic `__other__` entry absorbs the long tail past\nthe server's top-N cap (TRAFFIC_TOPN). An unrecognized dimension\nreturns an empty array, not an error.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "breakdown",
         "parameters": [
           {
@@ -109,7 +109,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get aggregate traffic dashboard (per app)",
-        "description": "Per-app variant of `GET /api/traffic/dashboard`: every member filtered\nto one app, and `apps` omitted entirely. `apps_limit` is ignored.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-app variant of `GET /api/traffic/dashboard`: every member filtered\nto one app, and `apps` omitted entirely. `apps_limit` is ignored.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "app_dashboard",
         "parameters": [
           {
@@ -204,7 +204,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get app traffic overview",
-        "description": "Request/bandwidth totals, status-class counts, latency percentiles,\nand estimated unique visitors for one app, merged across every host\nit was served on. An app with no data in range returns 200 with\nevery counter zeroed, not 404.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Request/bandwidth totals, status-class counts, latency percentiles,\nand estimated unique visitors for one app, merged across every host\nit was served on. An app with no data in range returns 200 with\nevery counter zeroed, not 404.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "overview",
         "parameters": [
           {
@@ -272,7 +272,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get app top paths",
-        "description": "Busiest request paths for one app, summed across every bucket in\nrange, with per-path latency. A synthetic `__other__` entry absorbs\nthe long tail past the server's top-N cap (TRAFFIC_TOPN).\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Busiest request paths for one app, summed across every bucket in\nrange, with per-path latency. A synthetic `__other__` entry absorbs\nthe long tail past the server's top-N cap (TRAFFIC_TOPN).\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "paths",
         "parameters": [
           {
@@ -352,7 +352,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get app status-class time series",
-        "description": "Per-bucket 2xx/3xx/4xx/5xx request counts for one app, zero-filled to\na fixed length: 24 hourly buckets for `range=24h`, 7 or 30 daily\nbuckets for `range=7d`/`range=30d`.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-bucket 2xx/3xx/4xx/5xx request counts for one app, zero-filled to\na fixed length: 24 hourly buckets for `range=24h`, 7 or 30 daily\nbuckets for `range=7d`/`range=30d`.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "app_series",
         "parameters": [
           {
@@ -1447,7 +1447,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get resource dimension breakdown",
-        "description": "Per-resource variant of the app dimension breakdown, merged by `value`\nacross every key of the resource.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-resource variant of the app dimension breakdown, merged by `value`\nacross every key of the resource.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "resource_breakdown",
         "parameters": [
           {
@@ -1536,7 +1536,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get aggregate traffic dashboard (per resource)",
-        "description": "Per-resource variant of `GET /api/traffic/dashboard`: every member\nfollows the merge rule of its standalone resource endpoint, and `apps`\nis omitted entirely. `apps_limit` is ignored.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-resource variant of `GET /api/traffic/dashboard`: every member\nfollows the merge rule of its standalone resource endpoint, and `apps`\nis omitted entirely. `apps_limit` is ignored.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "resource_dashboard",
         "parameters": [
           {
@@ -1631,7 +1631,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get resource traffic overview",
-        "description": "Per-resource variant of the app overview. Counters are summed, unique\nvisitor HyperLogLog++ sketches are unioned (a visitor on two keys\ncounts once), and latency t-digests are merged. A resource with no\ndata in range returns 200 with every counter zeroed.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-resource variant of the app overview. Counters are summed, unique\nvisitor HyperLogLog++ sketches are unioned (a visitor on two keys\ncounts once), and latency t-digests are merged. A resource with no\ndata in range returns 200 with every counter zeroed.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "resource_overview",
         "parameters": [
           {
@@ -1699,7 +1699,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get resource top paths",
-        "description": "Per-resource variant of the app top paths. Rows group by `(app, path)`:\neach entry keeps its real key in `app` (for example `{uuid}-web`), so\nthe same path on two keys stays two entries.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-resource variant of the app top paths. Rows group by `(app, path)`:\neach entry keeps its real key in `app` (for example `{uuid}-web`), so\nthe same path on two keys stays two entries.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "resource_paths",
         "parameters": [
           {
@@ -1779,7 +1779,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get resource status-class time series",
-        "description": "Per-resource variant of the app status-class time series. Counters are\nsummed per bucket; `unique_visitors` and `p95` are a per-bucket sketch\nmerge across all keys of the resource.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-resource variant of the app status-class time series. Counters are\nsummed per bucket; `unique_visitors` and `p95` are a per-bucket sketch\nmerge across all keys of the resource.\n\nReads the key `{uuid}` and every key that starts with `{uuid}-`\n(Compose services, previews, Compose previews). A key such as\n`{uuid}x…` (no dash) is not included.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "resource_series",
         "parameters": [
           {
@@ -1907,7 +1907,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get recorded apps",
-        "description": "List every app UUID (or host, for Caddy) that traffic analytics has\nrecorded data for.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "List every app UUID (or host, for Caddy) that traffic analytics has\nrecorded data for.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "apps",
         "responses": {
           "200": {
@@ -1946,7 +1946,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get GeoIP attribution",
-        "description": "License attribution string for whichever GeoIP data source is\ncurrently active (resolved at runtime — see README.md's GeoIP\nlicensing section).\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "License attribution string for whichever GeoIP data source is\ncurrently active (resolved at runtime — see README.md's GeoIP\nlicensing section).\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "attribution",
         "responses": {
           "200": {
@@ -1982,7 +1982,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get server-wide dimension breakdown",
-        "description": "Top values of one dimension across every app on the box, summed over\nthe range. An unrecognized dimension returns an empty array, not an\nerror.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Top values of one dimension across every app on the box, summed over\nthe range. An unrecognized dimension returns an empty array, not an\nerror.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "server_breakdown",
         "parameters": [
           {
@@ -2062,7 +2062,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get aggregate traffic dashboard (server-wide)",
-        "description": "Bundle every traffic shape into one response so a dashboard can replace\n~15 separate requests with a single call. Each member is verbatim the\nshape of its standalone endpoint, with the same server-side sketch\nmerges (t-digest latency, HLL uniques) — nothing is re-summed.\n\n`overview`, `paths`, and every `breakdowns` dimension follow `from`/`to`;\n`series` follows `range`. The server-wide variant includes `apps` (every\napp with traffic, ranked by requests desc, capped at `apps_limit`). An\nempty range returns 200 with zeroed/empty members, never 404.\n\nAdditive: older Coolify keeps calling the individual endpoints; new\nCoolify calls this first and falls back to them on 404.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Bundle every traffic shape into one response so a dashboard can replace\n~15 separate requests with a single call. Each member is verbatim the\nshape of its standalone endpoint, with the same server-side sketch\nmerges (t-digest latency, HLL uniques) — nothing is re-summed.\n\n`overview`, `paths`, and every `breakdowns` dimension follow `from`/`to`;\n`series` follows `range`. The server-wide variant includes `apps` (every\napp with traffic, ranked by requests desc, capped at `apps_limit`). An\nempty range returns 200 with zeroed/empty members, never 404.\n\nAdditive: older Coolify keeps calling the individual endpoints; new\nCoolify calls this first and falls back to them on 404.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "server_dashboard",
         "parameters": [
           {
@@ -2157,7 +2157,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get server-wide traffic overview",
-        "description": "Request/bandwidth totals, status-class counts, latency percentiles,\nand estimated unique visitors merged across every app and host on the\nbox. Sketches (t-digest, HyperLogLog) are merged server-side, so the\npercentiles and visitor estimate are a true cross-app merge, not a sum\nof per-app estimates. Same shape as the per-app overview.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Request/bandwidth totals, status-class counts, latency percentiles,\nand estimated unique visitors merged across every app and host on the\nbox. Sketches (t-digest, HyperLogLog) are merged server-side, so the\npercentiles and visitor estimate are a true cross-app merge, not a sum\nof per-app estimates. Same shape as the per-app overview.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "server_overview",
         "parameters": [
           {
@@ -2216,7 +2216,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get server-wide top paths",
-        "description": "Busiest request paths across every app on the box, summed over the\nrange with per-path latency. Rows are keyed by `(app, path)`: the same path served by\nmultiple apps stays a separate entry per app, each labelled with its\nowning `app`, giving a correct top-N across all apps that preserves\nper-app attribution.\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Busiest request paths across every app on the box, summed over the\nrange with per-path latency. Rows are keyed by `(app, path)`: the same path served by\nmultiple apps stays a separate entry per app, each labelled with its\nowning `app`, giving a correct top-N across all apps that preserves\nper-app attribution.\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "server_paths",
         "parameters": [
           {
@@ -2287,7 +2287,7 @@
           "Traffic Analytics"
         ],
         "summary": "Get server-wide status-class time series",
-        "description": "Per-bucket 2xx/3xx/4xx/5xx request counts across every app/host,\nzero-filled to a fixed length (see the per-app variant for granularity).\n\nRequires Sentinel built with the `traffic` Cargo feature AND `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
+        "description": "Per-bucket 2xx/3xx/4xx/5xx request counts across every app/host,\nzero-filled to a fixed length (see the per-app variant for granularity).\n\nRequires `TRAFFIC_ENABLED=true` at runtime; returns 404 otherwise.",
         "operationId": "series",
         "parameters": [
           {
@@ -3369,7 +3369,7 @@
     },
     {
       "name": "Traffic Analytics",
-      "description": "On-box, aggregate-only web/traffic analytics computed from the reverse-proxy access log. Only present when Sentinel is built with the `traffic` Cargo feature and `TRAFFIC_ENABLED=true` at runtime; see README.md for the full feature description and Coolify handoff requirements."
+      "description": "On-box, aggregate-only web/traffic analytics computed from the reverse-proxy access log. Only present when `TRAFFIC_ENABLED=true` at runtime; see README.md for the full feature description and Coolify handoff requirements."
     },
     {
       "name": "Debug",

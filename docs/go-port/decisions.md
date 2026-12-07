@@ -35,3 +35,5 @@
 | 31 | 2026-12-07 | control e2e | Rust bug not replicated: old stream stays open after revoke (connection.rs:264); Go reports disconnected at once | notes/diff-control.md |
 | 32 | 2026-12-07 | bench | sentinel-bench ported (9/9 tests); raw-conn client (net/http client capped c=1 at half); Rust bench phase E bug fixed in Go | notes/sentinel-bench.md |
 | 33 | 2026-12-07 | perf | measured, one run each: Go server slower on DB-heavy routes at c=10 (cpu/history ~35k vs 100-130k rps, summary ~11k vs 40-70k); cheap routes equal; OPEN | notes/sentinel-bench.md |
+| 34 | 2026-12-07 | swap | Rust removed; last Rust commit a20f070; proto moved to proto/; oracle generators removed, goldens kept (docs/go-port/oracles.md) | |
+| 35 | 2026-12-07 | swap verify | gofmt, vet, staticcheck, govulncheck clean; go test -race all pass; 3 images build, static binary; diff-http Go vs Rust 384/384 both orders | |

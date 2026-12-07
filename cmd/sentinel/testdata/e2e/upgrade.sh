@@ -5,6 +5,8 @@
 # runs with the collector on and must append without losing the old rows.
 #
 #   cmd/sentinel/testdata/e2e/upgrade.sh RUST_BIN GO_BIN RUST_DATA_DIR
+#
+# docs/go-port/oracles.md says how to get RUST_BIN.
 set -euo pipefail
 rust="$(realpath "$1")"; go="$(realpath "$2")"; src="$(realpath "$3")"
 work="$(mktemp -d /tmp/sentinel-upgrade.XXXXXX)"
