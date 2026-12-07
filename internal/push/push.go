@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/coollabsio/sentinel/internal/config"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 // MaxErrorChars bounds Status.LastError (in chars), so a large response body
@@ -337,7 +338,7 @@ func (p *Pusher) PushOnce(ctx context.Context) error {
 	return &StatusError{
 		URL:        p.url,
 		Status:     uint16(response.StatusCode),
-		Body:       strings.TrimSpace(truncateChars(lossyString(body), maxBodyChars)),
+		Body:       strings.TrimSpace(truncateChars(serdejson.LossyString(body), maxBodyChars)),
 		RetryAfter: retryAfter,
 	}
 }

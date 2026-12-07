@@ -23,6 +23,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/protocol"
 	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 const (
@@ -66,7 +67,7 @@ func workloadExec(ctx context.Context, a *internalAPI, header http.Header, reque
 		"observed_at_unix_ms": result.ObservedAtUnixMs,
 		"state":               value.State,
 		"exit_code":           value.ExitCode,
-		"output":              lossyString(value.Output),
+		"output":              serdejson.LossyString(value.Output),
 		"truncated":           value.Truncated,
 		"timed_out":           value.TimedOut,
 		"error":               value.Error,
@@ -234,7 +235,7 @@ loop:
 
 // finishTerminal sends the last status and a close frame without a code.
 func (a *internalAPI) finishTerminal(ctx context.Context, socket *websocket.Conn, status map[string]any) {
-	text, _ := marshalJSON(status)
+	text, _ := serdejson.Marshal(status)
 	_ = socket.Write(ctx, websocket.MessageText, text)
 	_ = socket.Close(websocket.StatusNoStatusRcvd, "")
 }

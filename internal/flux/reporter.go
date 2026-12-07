@@ -9,6 +9,7 @@ import (
 	"time"
 
 	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 // Attempts to deliver a `connected` event, with a backoff of 1 s and 2 s.
@@ -197,7 +198,7 @@ func (r *EventReporter) send(payload *event) bool {
 }
 
 func (r *EventReporter) post(payload *event) error {
-	body, err := marshalJSON(payload)
+	body, err := serdejson.Marshal(payload)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,494 @@
+package ingress
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+)
+
+const (
+	maxAllowedIPs   = 32
+	maxHeaders      = 16
+	maxHeaderName   = 64
+	maxHeaderValue  = 1024
+	maxUsername     = 64
+	headerNameExtra = "!#$%&'*+-.^_`|~"
+)
+
+// forbiddenHeaders are connection, framing, proxy, and forwarding headers.
+// Caddy or the proxy sets them, and a fixed value would break or spoof a
+// request.
+var forbiddenHeaders = []string{
+	"host", "connection", "upgrade", "keep-alive", "transfer-encoding",
+	"content-length", "content-encoding", "te", "trailer", "forwarded", "via",
+	"x-real-ip", "alt-svc", "http2-settings",
+}
+
+var forbiddenHeaderPrefixes = []string{"proxy-", "x-forwarded-"}
+
+var errStoredOptions = errors.New("The stored route options are invalid.")
+
+type header struct {
+	name  string
+	value string
+}
+
+// routeOptions are the proxy options of one route (ingress.route_options.v1):
+// basic auth, an IP allow list, request and response headers, and
+// compression. Each option becomes a fixed Caddy handler; a value is only
+// ever a JSON string in a fixed place.
+type routeOptions struct {
+	basicAuthUsername     string
+	basicAuthPasswordHash string
+	allowedIPs            []string
+	requestHeaders        []header
+	responseHeaders       []header
+	compress              bool
+}
+
+func optionsOf(route *controlv1.IngressRoute) routeOptions {
+	headers := func(list []*controlv1.IngressHeader) []header {
+		var out []header
+		for _, h := range list {
+			out = append(out, header{name: h.GetName(), value: h.GetValue()})
+		}
+		return out
+	}
+	return routeOptions{
+		basicAuthUsername:     route.GetBasicAuthUsername(),
+		basicAuthPasswordHash: route.GetBasicAuthPasswordHash(),
+		allowedIPs:            route.GetAllowedIps(),
+		requestHeaders:        headers(route.GetRequestHeaders()),
+		responseHeaders:       headers(route.GetResponseHeaders()),
+		compress:              route.GetCompress(),
+	}
+}
+
+func (o routeOptions) isEmpty() bool {
+	return o.basicAuthUsername == "" && o.basicAuthPasswordHash == "" && len(o.allowedIPs) == 0 &&
+		len(o.requestHeaders) == 0 && len(o.responseHeaders) == 0 && !o.compress
+}
+
+func (o routeOptions) equal(other routeOptions) bool {
+	return o.basicAuthUsername == other.basicAuthUsername &&
+		o.basicAuthPasswordHash == other.basicAuthPasswordHash &&
+		slices.Equal(o.allowedIPs, other.allowedIPs) &&
+		slices.Equal(o.requestHeaders, other.requestHeaders) &&
+		slices.Equal(o.responseHeaders, other.responseHeaders) &&
+		o.compress == other.compress
+}
+
+// stored is the form in Corrosion: empty without options, else canonical
+// JSON in field order, without empty fields.
+func (o routeOptions) stored() string {
+	if o.isEmpty() {
+		return ""
+	}
+	var out []byte
+	field := func(name string) {
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+		out = appendString(out, name)
+		out = append(out, ':')
+	}
+	headers := func(list []header) {
+		out = append(out, '[')
+		for i, h := range list {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			out = append(out, `{"name":`...)
+			out = appendString(out, h.name)
+			out = append(out, `,"value":`...)
+			out = appendString(out, h.value)
+			out = append(out, '}')
+		}
+		out = append(out, ']')
+	}
+	out = append(out, '{')
+	if o.basicAuthUsername != "" {
+		field("basic_auth_username")
+		out = appendString(out, o.basicAuthUsername)
+	}
+	if o.basicAuthPasswordHash != "" {
+		field("basic_auth_password_hash")
+		out = appendString(out, o.basicAuthPasswordHash)
+	}
+	if len(o.allowedIPs) > 0 {
+		field("allowed_ips")
+		out = append(out, '[')
+		for i, ip := range o.allowedIPs {
+			if i > 0 {
+				out = append(out, ',')
+			}
+			out = appendString(out, ip)
+		}
+		out = append(out, ']')
+	}
+	if len(o.requestHeaders) > 0 {
+		field("request_headers")
+		headers(o.requestHeaders)
+	}
+	if len(o.responseHeaders) > 0 {
+		field("response_headers")
+		headers(o.responseHeaders)
+	}
+	if o.compress {
+		field("compress")
+		out = append(out, "true"...)
+	}
+	return string(append(out, '}'))
+}
+
+// parseStoredOptions parses and validates a stored value again, so a changed
+// row in Corrosion cannot render unchecked text. Like serde with
+// deny_unknown_fields, an unknown, repeated or null field fails.
+func parseStoredOptions(value string) (routeOptions, error) {
+	if value == "" {
+		return routeOptions{}, nil
+	}
+	var options routeOptions
+	err := strictObject([]byte(value), func(key string, raw json.RawMessage) error {
+		var err error
+		switch key {
+		case "basic_auth_username":
+			options.basicAuthUsername, err = strictString(raw)
+		case "basic_auth_password_hash":
+			options.basicAuthPasswordHash, err = strictString(raw)
+		case "allowed_ips":
+			err = strictArray(raw, func(item json.RawMessage) error {
+				ip, err := strictString(item)
+				options.allowedIPs = append(options.allowedIPs, ip)
+				return err
+			})
+		case "request_headers":
+			options.requestHeaders, err = strictHeaders(raw)
+		case "response_headers":
+			options.responseHeaders, err = strictHeaders(raw)
+		case "compress":
+			err = json.Unmarshal(raw, &options.compress)
+			if bytes.Equal(raw, []byte("null")) {
+				err = errStoredOptions
+			}
+		default:
+			err = errStoredOptions
+		}
+		return err
+	})
+	if err != nil || options.isEmpty() {
+		return routeOptions{}, errStoredOptions
+	}
+	if err := options.validate(); err != nil {
+		return routeOptions{}, err
+	}
+	return options, nil
+}
+
+func strictHeaders(raw json.RawMessage) ([]header, error) {
+	var list []header
+	err := strictArray(raw, func(item json.RawMessage) error {
+		var h header
+		var hasName, hasValue bool
+		err := strictObject(item, func(key string, raw json.RawMessage) error {
+			var err error
+			switch key {
+			case "name":
+				h.name, err = strictString(raw)
+				hasName = true
+			case "value":
+				h.value, err = strictString(raw)
+				hasValue = true
+			default:
+				err = errStoredOptions
+			}
+			return err
+		})
+		if err == nil && !(hasName && hasValue) {
+			err = errStoredOptions
+		}
+		list = append(list, h)
+		return err
+	})
+	return list, err
+}
+
+// strictObject calls field for each member of the JSON object data and fails
+// on a repeated key or trailing data.
+func strictObject(data []byte, field func(key string, raw json.RawMessage) error) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return errStoredOptions
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || seen[key] {
+			return errStoredOptions
+		}
+		seen[key] = true
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			return errStoredOptions
+		}
+		if err := field(key, raw); err != nil {
+			return err
+		}
+	}
+	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
+		return errStoredOptions
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return errStoredOptions
+	}
+	return nil
+}
+
+func strictArray(raw json.RawMessage, item func(json.RawMessage) error) error {
+	var items []json.RawMessage
+	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, &items) != nil {
+		return errStoredOptions
+	}
+	for _, value := range items {
+		if err := item(value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func strictString(raw json.RawMessage) (string, error) {
+	var s string
+	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, &s) != nil {
+		return "", errStoredOptions
+	}
+	return s, nil
+}
+
+func (o routeOptions) validate() error {
+	switch {
+	case o.basicAuthUsername == "" && o.basicAuthPasswordHash == "":
+	case o.basicAuthUsername != "" && o.basicAuthPasswordHash != "":
+		if !validUsername(o.basicAuthUsername) {
+			return errors.New("The basic auth username of an ingress route is invalid.")
+		}
+		if !validBcryptHash(o.basicAuthPasswordHash) {
+			return errors.New("The basic auth password of an ingress route must be a bcrypt hash with a cost of 10 to 12.")
+		}
+	default:
+		return errors.New("Basic auth of an ingress route needs a username and a password hash.")
+	}
+	if len(o.allowedIPs) > maxAllowedIPs {
+		return fmt.Errorf("An ingress route allows at most %d IP addresses or ranges.", maxAllowedIPs)
+	}
+	ranges := map[string]bool{}
+	for _, r := range o.allowedIPs {
+		if !validIPRange(r) {
+			return fmt.Errorf("%s is not an IP address or a CIDR range without host bits.", r)
+		}
+		if ranges[r] {
+			return fmt.Errorf("%s is in the IP allow list more than once.", r)
+		}
+		ranges[r] = true
+	}
+	if err := validateHeaders(o.requestHeaders, "request"); err != nil {
+		return err
+	}
+	return validateHeaders(o.responseHeaders, "response")
+}
+
+// handlers are the Caddy handlers before the proxy, in the order of decision
+// 0031: IP allow list, basic auth, then the headers. noindex is a response
+// header before the headers of the user.
+func (o routeOptions) handlers(noindex bool) []any {
+	var handlers []any
+	if len(o.allowedIPs) > 0 {
+		handlers = append(handlers, obj{
+			"handler": "subroute",
+			"routes": []any{obj{
+				"match":  []any{obj{"not": []any{obj{"remote_ip": obj{"ranges": anyStrings(o.allowedIPs)}}}}},
+				"handle": []any{staticResponse(403, "Forbidden\n")},
+			}},
+		})
+	}
+	if o.basicAuthUsername != "" {
+		handlers = append(handlers, obj{
+			"handler": "authentication",
+			"providers": obj{"http_basic": obj{
+				"accounts": []any{obj{
+					"username": o.basicAuthUsername,
+					"password": o.basicAuthPasswordHash,
+				}},
+				"hash":       obj{"algorithm": "bcrypt"},
+				"hash_cache": obj{},
+				"realm":      "restricted",
+			}},
+		})
+	}
+	if noindex {
+		handlers = append(handlers, obj{
+			"handler":  "headers",
+			"response": obj{"set": obj{"X-Robots-Tag": []any{"noindex, nofollow"}}},
+		})
+	}
+	if len(o.requestHeaders) > 0 || len(o.responseHeaders) > 0 {
+		set := func(list []header) obj {
+			out := obj{}
+			for _, h := range list {
+				out[h.name] = []any{h.value}
+			}
+			return out
+		}
+		handler := obj{"handler": "headers"}
+		if len(o.requestHeaders) > 0 {
+			handler["request"] = obj{"set": set(o.requestHeaders)}
+		}
+		if len(o.responseHeaders) > 0 {
+			// Deferred, so a header of the workload does not win.
+			handler["response"] = obj{"set": set(o.responseHeaders), "deferred": true}
+		}
+		handlers = append(handlers, handler)
+	}
+	if o.compress {
+		handlers = append(handlers, obj{
+			"handler":   "encode",
+			"encodings": obj{"zstd": obj{}, "gzip": obj{}},
+			"prefer":    []any{"zstd", "gzip"},
+		})
+	}
+	return handlers
+}
+
+func anyStrings(list []string) []any {
+	out := make([]any, len(list))
+	for i, s := range list {
+		out[i] = s
+	}
+	return out
+}
+
+func printableASCII(c byte) bool { return c >= 0x20 && c <= 0x7e }
+
+func validUsername(value string) bool {
+	if value == "" || len(value) > maxUsername {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		if !printableASCII(value[i]) || value[i] == ':' {
+			return false
+		}
+	}
+	return true
+}
+
+// validBcryptHash accepts `$2a$`, `$2b$` or `$2y$`, a cost of 10 to 12, and
+// 53 characters of the bcrypt base64 alphabet.
+func validBcryptHash(value string) bool {
+	if len(value) != 60 || !strings.HasPrefix(value, "$2") || !strings.ContainsRune("aby", rune(value[2])) ||
+		value[3] != '$' || !slices.Contains([]string{"10$", "11$", "12$"}, value[4:7]) {
+		return false
+	}
+	for i := 7; i < len(value); i++ {
+		if c := value[i]; !isASCIIAlphanumeric(c) && c != '.' && c != '/' {
+			return false
+		}
+	}
+	return true
+}
+
+func isASCIIAlphanumeric(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// parseIP parses an IP address the way Rust's IpAddr does: no zone.
+func parseIP(value string) (netip.Addr, bool) {
+	address, err := netip.ParseAddr(value)
+	return address, err == nil && address.Zone() == ""
+}
+
+func validIPRange(value string) bool {
+	text, prefix, hasPrefix := strings.Cut(value, "/")
+	address, ok := parseIP(text)
+	// The canonical form only, so the same range has one spelling.
+	if !ok || address.String() != text {
+		return false
+	}
+	if !hasPrefix {
+		return true
+	}
+	if prefix == "" || len(prefix) > 3 || strings.Trim(prefix, "0123456789") != "" {
+		return false
+	}
+	bits := 0
+	for i := 0; i < len(prefix); i++ {
+		bits = bits*10 + int(prefix[i]-'0')
+	}
+	if bits > address.BitLen() {
+		return false
+	}
+	masked, err := address.Prefix(bits)
+	return err == nil && masked.Addr() == address
+}
+
+// validHeaderName accepts an HTTP token (RFC 9110).
+func validHeaderName(name string) bool {
+	if name == "" || len(name) > maxHeaderName {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		if !isASCIIAlphanumeric(name[i]) && !strings.ContainsRune(headerNameExtra, rune(name[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+func forbiddenHeader(name string) bool {
+	name = strings.ToLower(name)
+	if slices.Contains(forbiddenHeaders, name) {
+		return true
+	}
+	for _, prefix := range forbiddenHeaderPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func validateHeaders(list []header, label string) error {
+	if len(list) > maxHeaders {
+		return fmt.Errorf("An ingress route sets at most %d %s headers.", maxHeaders, label)
+	}
+	names := map[string]bool{}
+	for _, h := range list {
+		if !validHeaderName(h.name) {
+			return fmt.Errorf("A %s header name of an ingress route is invalid.", label)
+		}
+		if forbiddenHeader(h.name) {
+			return fmt.Errorf("The %s header %s cannot be set on an ingress route.", label, h.name)
+		}
+		lower := strings.ToLower(h.name)
+		if names[lower] {
+			return fmt.Errorf("The %s header %s is set more than once.", label, h.name)
+		}
+		names[lower] = true
+		valid := len(h.value) <= maxHeaderValue
+		for i := 0; valid && i < len(h.value); i++ {
+			c := h.value[i]
+			valid = printableASCII(c) && c != '{' && c != '}'
+		}
+		if !valid {
+			return fmt.Errorf("The value of the %s header %s must have at most %d printable ASCII characters without { or }.", label, h.name, maxHeaderValue)
+		}
+	}
+	return nil
+}

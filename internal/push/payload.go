@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coollabsio/sentinel/internal/docker"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 	"github.com/coollabsio/sentinel/internal/store"
 )
 
@@ -105,7 +106,7 @@ func (b *PayloadBuilder) Build(ctx context.Context) (json.RawMessage, error) {
 
 	// filesystem_usage and container_storage are additive: Coolify validates
 	// only containers and reads the other keys with data_get().
-	return marshalJSON(map[string]any{
+	return serdejson.Marshal(map[string]any{
 		"containers": containers,
 		"filesystem_usage_root": map[string]any{
 			"used_percentage": strconv.FormatUint(usedPercentage, 10),
@@ -144,19 +145,19 @@ func (b *PayloadBuilder) hostUsageData() any {
 		slog.Warn("failed to read host usage for push", "error", err.Error())
 		return nil
 	}
-	round2 := func(v float64) float64JSON { return float64JSON(math.Round(v*100) / 100) }
+	round2 := func(v float64) serdejson.Float64 { return serdejson.Float64(math.Round(v*100) / 100) }
 	var cpu, memory any
 	if s := window.CPU; s != nil {
 		cpu = map[string]any{
 			"avg_percent": round2(s.Avg),
-			"max_percent": float64JSON(s.Max),
+			"max_percent": serdejson.Float64(s.Max),
 			"samples":     s.Samples,
 		}
 	}
 	if s := window.Memory; s != nil {
 		memory = map[string]any{
 			"avg_used_percent": round2(s.Avg),
-			"max_used_percent": float64JSON(s.Max),
+			"max_used_percent": serdejson.Float64(s.Max),
 			"samples":          s.Samples,
 		}
 	}
@@ -186,7 +187,7 @@ func (b *PayloadBuilder) storageData() (filesystemUsage, containerStorage []map[
 			"total":       d.Total,
 			"used":        d.Used,
 			"available":   d.Available,
-			"usedPercent": float64JSON(d.UsedPercent),
+			"usedPercent": serdejson.Float64(d.UsedPercent),
 		})
 	}
 	containerStorage = make([]map[string]any, 0, len(containers))

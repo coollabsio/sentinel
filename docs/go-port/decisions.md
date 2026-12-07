@@ -18,3 +18,10 @@
 | 14 | 2026-12-07 | traffic | woothee-go differed on 436/30,778 UAs -> ported Rust woothee; sketches + pipeline equal to Rust goldens | notes/traffic.md |
 | 15 | 2026-12-07 | control | split: core + net, ingress, workload, transfer, images subpackages; core 56 tests | notes/control-split.md |
 | 16 | 2026-12-07 | swap (todo) | Rust oracle programs in testdata (collector, traffic) need cargo; keep goldens, drop or archive oracles at W5 | |
+| 17 | 2026-12-07 | api | own router (ServeMux redirects/decodes/405 body); diff-http Rust vs Go 384/384 both orders; `internal/serdejson` shared | notes/api.md |
+| 18 | 2026-12-07 | control net | 55 tests + 559-input oracle vs Rust render functions | notes/net.md |
+| 19 | 2026-12-07 | control ingress | Caddy config byte-equal to Rust; sealed secrets/ACME keys cross-readable; live Pebble ACME run | notes/ingress.md |
+| 20 | 2026-12-07 | control workload | 77 tests; fake podman logs line-equal to Rust | notes/workload.md |
+| 21 | 2026-12-07 | control transfer | 16 tests; 42 engine scripts byte-equal; rsync/podman not live-tested (not installed) | notes/transfer.md |
+| 22 | 2026-12-07 | control images | 27 tests + live PTY terminal through fake Flux | worker report |
+| 23 | 2026-12-07 | control all | merge order transfer, images, workload, net, ingress keeps Rust cleanup order | assignment.rs:358 |

@@ -1,0 +1,140 @@
+//! Writes Rust outputs for the Go port to compare against.
+use std::fs;
+use std::path::Path;
+
+use base64::Engine;
+use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use sentinel_protocol::control::v1::{IngressHeader, IngressReconcileRequest, IngressRoute};
+
+use crate::ingress::*;
+use crate::ingress_options::RouteOptions;
+use crate::ingress_tls::{Challenge, LoadedCertificate, KEY_LENGTH};
+
+const OUT: &str = "/tmp/ingress-oracle/out";
+const IN: &str = "/tmp/ingress-oracle/in";
+
+fn route(host: &str, path: &str, workload: &str, port: u32) -> IngressRoute {
+    IngressRoute {
+        host: host.into(),
+        path: path.into(),
+        workload_id: workload.into(),
+        namespace: "default".into(),
+        port,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn rich_routes() -> Vec<StoredRoute> {
+    let mut protected = route("a.example.com", "", "web", 3000);
+    protected.basic_auth_username = "ad<m>&in".into();
+    protected.basic_auth_password_hash = format!("$2y$10${}", "a".repeat(53));
+    protected.allowed_ips = vec!["203.0.113.0/24".into(), "2001:db8::/32".into()];
+    protected.request_headers = vec![
+        IngressHeader { name: "X-Z".into(), value: "<b>&amp;\"q\"".into() },
+        IngressHeader { name: "X-A".into(), value: "1".into() },
+    ];
+    protected.response_headers = vec![IngressHeader { name: "X-Frame-Options".into(), value: "DENY".into() }];
+    protected.compress = true;
+    protected.noindex = true;
+    let mut strip = route("a.example.com", "/api", "api", 4000);
+    strip.strip_path = true;
+    let longer = route("a.example.com", "/api/v2", "api", 4001);
+    let secure = route("secure.example.com", "", "web", 3000);
+    let mut open = route("open.example.com", "", "web", 3000);
+    open.allow_http = true;
+    let mut temp = route("temp.example.com", "", "web", 3000);
+    temp.temporary_redirect = true;
+    let www = IngressRoute { host: "www.example.com".into(), redirect_host: "secure.example.com".into(), ..Default::default() };
+    let old = IngressRoute { host: "old.example.com".into(), redirect_host: "plain.example.com".into(), temporary_redirect: true, ..Default::default() };
+    let plain = route("plain.example.com", "", "missing", 80);
+    let mut routes: Vec<StoredRoute> = [protected, strip, longer, secure, open, temp, www, old, plain]
+        .iter()
+        .map(StoredRoute::from)
+        .collect();
+    let mut bad = StoredRoute::from(&route("bad.example.com", "", "web", 3000));
+    bad.options = "garbage".into();
+    routes.push(bad);
+    routes.push(StoredRoute::from(&route("b.example.com", "", "web", 1)));
+    routes.push(StoredRoute::from(&route("b.example.com", "", "api", 2)));
+    routes
+}
+
+pub(crate) fn rich_endpoints() -> Vec<LiveEndpoint> {
+    [
+        ("web", "10.240.0.3", "100.64.1.7"),
+        ("web", "10.240.0.2", "100.64.1.7"),
+        ("web", "10.240.0.2", "100.64.0.10"),
+        ("web", "10.240.0.4", "100.64.0.9"),
+        ("api", "10.240.0.2", "100.64.0.11"),
+    ]
+    .iter()
+    .map(|(w, o, ip)| LiveEndpoint {
+        workload_id: (*w).into(),
+        namespace: "default".into(),
+        owner_node_ip: (*o).into(),
+        container_ip: ip.parse().unwrap(),
+    })
+    .collect()
+}
+
+#[test]
+fn go_oracle() {
+    fs::create_dir_all(OUT).unwrap();
+    let challenges = vec![
+        Challenge { host: "secure.example.com".into(), token: "tok-b".into(), key_authorization: "tok-b.thumb".into() },
+        Challenge { host: "plain.example.com".into(), token: "tok-a".into(), key_authorization: "tok-a.thumb".into() },
+        Challenge { host: "secure.example.com".into(), token: "tok-a".into(), key_authorization: "tok-a.thumb".into() },
+    ];
+    let certificates = ["temp.example.com", "secure.example.com", "open.example.com"]
+        .iter()
+        .map(|h| LoadedCertificate {
+            host: (*h).into(),
+            certificate_file: format!("/var/lib/coolify-ingress/certs/{h}.crt"),
+            key_file: format!("/var/lib/coolify-ingress/certs/{h}.key"),
+            fingerprint: format!("fp-{h}"),
+        })
+        .collect::<Vec<_>>();
+    fs::write(
+        format!("{OUT}/caddy_rich.json"),
+        render_caddy_config(&rich_routes(), &rich_endpoints(), "10.240.0.2", &challenges, &certificates),
+    )
+    .unwrap();
+    fs::write(
+        format!("{OUT}/caddy_plain.json"),
+        render_caddy_config(&rich_routes(), &rich_endpoints(), "10.240.0.2", &[], &[]),
+    )
+    .unwrap();
+    fs::write(format!("{OUT}/bootstrap.json"), bootstrap_config()).unwrap();
+    fs::write(format!("{OUT}/options_stored.txt"), rich_routes()[0].options.clone()).unwrap();
+    fs::write(format!("{OUT}/unit.txt"), ingress_unit()).unwrap();
+
+    // Issuer settings as apply writes them.
+    let root = tempfile::tempdir().unwrap();
+    let request = IngressReconcileRequest {
+        enabled: true,
+        tls_enabled: true,
+        tls_key: vec![1; KEY_LENGTH],
+        tls_issuer: true,
+        acme_directory_url: "https://acme.example.com/dir?a=<b>".into(),
+        ingress_public_ips: vec!["203.0.113.5".into(), "2001:db8::1".into(), "::ffff:1.2.3.4".into()],
+        ..Default::default()
+    };
+    crate::ingress_tls::validate_request(&request).unwrap();
+    crate::ingress_tls::apply(root.path(), &request).unwrap();
+    fs::copy(root.path().join("etc/coolify/network/ingress-acme.json"), format!("{OUT}/issuer.json")).unwrap();
+
+    // Sealing interop.
+    let key = [1u8; KEY_LENGTH];
+    fs::write(format!("{OUT}/rust_sealed.txt"), crate::ingress_tls::seal(&key, "app.example.com", b"rust secret").unwrap()).unwrap();
+    let go_sealed = fs::read_to_string(format!("{IN}/go_sealed.txt")).unwrap();
+    assert_eq!(crate::ingress_tls::open(&key, "app.example.com", &go_sealed).unwrap(), b"go secret");
+
+    // Account credentials interop: Go's JSON and PKCS#8 key load in instant-acme.
+    let go_credentials = fs::read(format!("{IN}/go_credentials.json")).unwrap();
+    let credentials: instant_acme::AccountCredentials = serde_json::from_slice(&go_credentials).unwrap();
+    instant_acme::Key::from_pkcs8_der(credentials.private_key().clone_key()).unwrap();
+    fs::write(format!("{OUT}/credentials_roundtrip.json"), serde_json::to_vec(&credentials).unwrap()).unwrap();
+    let (_, pkcs8) = instant_acme::Key::generate_pkcs8().unwrap();
+    fs::write(format!("{OUT}/rust_account_key.txt"), BASE64_URL_SAFE_NO_PAD.encode(pkcs8.secret_pkcs8_der())).unwrap();
+    let _ = Path::new(OUT);
+}

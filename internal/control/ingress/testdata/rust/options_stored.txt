@@ -1,0 +1,1 @@
+{"basic_auth_username":"ad<m>&in","basic_auth_password_hash":"$2y$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","allowed_ips":["203.0.113.0/24","2001:db8::/32"],"request_headers":[{"name":"X-Z","value":"<b>&amp;\"q\""},{"name":"X-A","value":"1"}],"response_headers":[{"name":"X-Frame-Options","value":"DENY"}],"compress":true}

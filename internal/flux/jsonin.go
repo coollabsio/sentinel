@@ -11,6 +11,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 // Request bodies are decoded like the axum Json extractor of the Rust Flux:
@@ -1160,7 +1162,7 @@ func (n jsonNumber) unexpected() string {
 	case 'i':
 		return "integer `" + strconv.FormatInt(n.signed, 10) + "`"
 	default:
-		return "floating point `" + formatFloat(n.float) + "`"
+		return "floating point `" + serdejson.FormatFloat(n.float) + "`"
 	}
 }
 

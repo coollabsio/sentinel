@@ -10,6 +10,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/protocol"
 	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 const (
@@ -107,12 +108,12 @@ type systemInfoResponse struct {
 	UptimeSeconds           *uint64                            `json:"uptime_seconds"`
 	ContainerRuntime        *string                            `json:"container_runtime"`
 	ContainerRuntimeVersion *string                            `json:"container_runtime_version"`
-	CPUUsagePercent         *float64JSON                       `json:"cpu_usage_percent"`
+	CPUUsagePercent         *serdejson.Float64                 `json:"cpu_usage_percent"`
 	MemoryUsedBytes         *uint64                            `json:"memory_used_bytes"`
 	MemoryAvailableBytes    *uint64                            `json:"memory_available_bytes"`
-	LoadAverageOne          *float64JSON                       `json:"load_average_one"`
-	LoadAverageFive         *float64JSON                       `json:"load_average_five"`
-	LoadAverageFifteen      *float64JSON                       `json:"load_average_fifteen"`
+	LoadAverageOne          *serdejson.Float64                 `json:"load_average_one"`
+	LoadAverageFive         *serdejson.Float64                 `json:"load_average_five"`
+	LoadAverageFifteen      *serdejson.Float64                 `json:"load_average_fifteen"`
 	IngressCertificates     []ingressCertificateStatusResponse `json:"ingress_certificates"`
 	IngressTLSKeyID         string                             `json:"ingress_tls_key_id"`
 	GPUCDIDevices           []string                           `json:"gpu_cdi_devices"`

@@ -20,6 +20,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/config"
 	"github.com/coollabsio/sentinel/internal/docker"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 	"github.com/coollabsio/sentinel/internal/store"
 )
 
@@ -34,11 +35,11 @@ func TestRootFilesystemUsageIsAPercentage(t *testing.T) {
 }
 
 func TestSnapshotMetadataReportsCompleteness(t *testing.T) {
-	complete, _ := marshalJSON(SnapshotMetadata(0))
+	complete, _ := serdejson.Marshal(SnapshotMetadata(0))
 	if string(complete) != `{"complete":true,"inspection_failures":0,"version":1}` {
 		t.Fatal(string(complete))
 	}
-	partial, _ := marshalJSON(SnapshotMetadata(3))
+	partial, _ := serdejson.Marshal(SnapshotMetadata(3))
 	if string(partial) != `{"complete":false,"inspection_failures":3,"version":1}` {
 		t.Fatal(string(partial))
 	}
@@ -55,7 +56,7 @@ func TestContainerEntrySerializesExpectedKeys(t *testing.T) {
 		HealthStatus: "healthy",
 		RestartCount: 4,
 	}
-	got, err := marshalJSON(c)
+	got, err := serdejson.Marshal(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,9 +143,9 @@ var testInspects = map[string]string{
 // summaryInDeclarationOrder stands in for the api's /api/summary body: a
 // struct whose fields are not in key order.
 type summaryInDeclarationOrder struct {
-	Zeta  float64JSON  `json:"zeta"`
-	Alpha *float64JSON `json:"alpha"`
-	Mid   string       `json:"mid"`
+	Zeta  serdejson.Float64  `json:"zeta"`
+	Alpha *serdejson.Float64 `json:"alpha"`
+	Mid   string             `json:"mid"`
 }
 
 func seededBuilder(t *testing.T) *PayloadBuilder {
@@ -355,25 +356,6 @@ func TestParseRetryAfter(t *testing.T) {
 		got := parseRetryAfter(input)
 		if (got == nil) != (want == nil) || (got != nil && *got != *want) {
 			t.Errorf("%q: got %v want %v", input, got, want)
-		}
-	}
-}
-
-func TestFormatFloatMatchesSerdeJson(t *testing.T) {
-	cases := map[float64]string{
-		3:       "3.0",
-		21.25:   "21.25",
-		0.1:     "0.1",
-		-0.5:    "-0.5",
-		1e16:    "1e+16",
-		1e15:    "1000000000000000.0",
-		0.00001: "0.00001",
-		1e-6:    "1e-6",
-		1.5e300: "1.5e+300",
-	}
-	for value, want := range cases {
-		if got := formatFloat(value); got != want {
-			t.Errorf("%v: got %s want %s", value, got, want)
 		}
 	}
 }

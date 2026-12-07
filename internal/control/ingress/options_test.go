@@ -1,0 +1,148 @@
+package ingress
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const testHash = "$2y$10$abcdefghijklmnopqrstuuVwXyZ0123456789./ABCDEFGHIJKLMN"
+
+func testOptions() routeOptions {
+	return routeOptions{
+		basicAuthUsername:     "admin",
+		basicAuthPasswordHash: testHash,
+		allowedIPs:            []string{"203.0.113.0/24", "2001:db8::/32", "198.51.100.7"},
+		requestHeaders:        []header{{name: "X-Team", value: "a b"}},
+		responseHeaders:       []header{{name: "Strict-Transport-Security", value: "max-age=31536000"}},
+		compress:              true,
+	}
+}
+
+func TestAcceptsValidOptionsAndRoundTripsTheStoredForm(t *testing.T) {
+	if len(testHash) != 60 {
+		t.Fatal("hash length")
+	}
+	options := testOptions()
+	if err := options.validate(); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := parseStoredOptions(options.stored())
+	if err != nil || !parsed.equal(options) {
+		t.Fatalf("%+v %v", parsed, err)
+	}
+	if want := `{"basic_auth_username":"admin","basic_auth_password_hash":"` + testHash + `","allowed_ips":["203.0.113.0/24","2001:db8::/32","198.51.100.7"],"request_headers":[{"name":"X-Team","value":"a b"}],"response_headers":[{"name":"Strict-Transport-Security","value":"max-age=31536000"}],"compress":true}`; options.stored() != want {
+		t.Fatalf("stored %s", options.stored())
+	}
+	if (routeOptions{}).stored() != "" {
+		t.Fatal("empty options store as empty text")
+	}
+	if parsed, err := parseStoredOptions(""); err != nil || !parsed.isEmpty() {
+		t.Fatalf("%+v %v", parsed, err)
+	}
+}
+
+func TestRejectsInvalidBasicAuth(t *testing.T) {
+	for _, c := range [][2]string{
+		{"admin", ""},
+		{"", testHash},
+		{"ad:min", testHash},
+		{strings.Repeat("a", 65), testHash},
+		{"admin", "plain-password"},
+		{"admin", strings.Replace(testHash, "$10$", "$04$", 1)},
+		{"admin", strings.Replace(testHash, "$10$", "$13$", 1)},
+		{"admin", strings.Replace(testHash, "$2y$", "$argon2id$", 1)},
+		{"admin", testHash[:59] + `"`},
+	} {
+		options := routeOptions{basicAuthUsername: c[0], basicAuthPasswordHash: c[1]}
+		if options.validate() == nil {
+			t.Errorf("%s %s must fail", c[0], c[1])
+		}
+	}
+}
+
+func TestRejectsInvalidIpRanges(t *testing.T) {
+	for _, r := range []string{
+		"10.0.0.1/8", "10.0.0.0/33", "10.0.0.0/", "10.0.0.0/+8", "010.0.0.1", "2001:DB8::/32",
+		"2001:db8::1/32", "example.com", "10.0.0.0/8 ", "fe80::1%eth0",
+	} {
+		if (routeOptions{allowedIPs: []string{r}}).validate() == nil {
+			t.Errorf("%s must fail", r)
+		}
+	}
+	var tooMany []string
+	for index := range 33 {
+		tooMany = append(tooMany, fmt.Sprintf("10.0.0.%d", index))
+	}
+	if (routeOptions{allowedIPs: tooMany}).validate() == nil {
+		t.Error("too many ranges must fail")
+	}
+	if (routeOptions{allowedIPs: []string{"10.0.0.1", "10.0.0.1"}}).validate() == nil {
+		t.Error("a duplicate range must fail")
+	}
+	for _, r := range []string{"10.0.0.0/8", "0.0.0.0/0", "::ffff:1.2.3.4", "2001:db8::/32", "10.0.0.1/32"} {
+		if err := (routeOptions{allowedIPs: []string{r}}).validate(); err != nil {
+			t.Errorf("%s: %v", r, err)
+		}
+	}
+}
+
+func TestRejectsForbiddenAndInvalidHeaders(t *testing.T) {
+	for _, c := range [][2]string{
+		{"Host", "other.example.com"},
+		{"connection", "close"},
+		{"Proxy-Authorization", "x"},
+		{"X-Forwarded-For", "1.2.3.4"},
+		{"Content-Length", "1"},
+		{"X Bad", "x"},
+		{"X-Ok", "{http.request.remote}"},
+		{"X-Ok", "line\r\nInjected: 1"},
+		{"X-Ok", strings.Repeat("a", 1025)},
+	} {
+		options := routeOptions{requestHeaders: []header{{name: c[0], value: c[1]}}}
+		if options.validate() == nil {
+			t.Errorf("%s: %s must fail", c[0], c[1])
+		}
+	}
+	duplicate := routeOptions{responseHeaders: []header{{"X-A", "1"}, {"x-a", "2"}}}
+	if duplicate.validate() == nil {
+		t.Error("a duplicate header must fail")
+	}
+}
+
+func TestStoredOptionsWithUnknownOrInvalidFieldsFail(t *testing.T) {
+	for _, value := range []string{
+		`{"compress":true,"rate_limit":5}`,
+		`{"allowed_ips":["10.0.0.1/8"]}`,
+		"{}",
+		"not json",
+		// serde rejects these too: a repeated field, null, another key case,
+		// a header without its value, and trailing data.
+		`{"compress":true,"compress":true}`,
+		`{"compress":null}`,
+		`{"Compress":true}`,
+		`{"request_headers":[{"name":"X-A"}]}`,
+		`{"compress":true} {}`,
+	} {
+		if _, err := parseStoredOptions(value); err == nil {
+			t.Errorf("%s must fail", value)
+		}
+	}
+}
+
+func TestRendersFixedHandlersInOrder(t *testing.T) {
+	handlers := decode(t, prettyJSON(testOptions().handlers(true)))
+	if got := handlerNames(t, handlers); !reflect.DeepEqual(got, []string{"subroute", "authentication", "headers", "headers", "encode"}) {
+		t.Fatalf("handlers %v", got)
+	}
+	equalJSON(t, at(handlers, 0, "routes", 0, "match", 0, "not", 0, "remote_ip", "ranges"), `["203.0.113.0/24","2001:db8::/32","198.51.100.7"]`)
+	equalJSON(t, at(handlers, 0, "routes", 0, "handle", 0, "status_code"), `403`)
+	equalJSON(t, at(handlers, 1, "providers", "http_basic", "accounts"), `[{"username":"admin","password":"`+testHash+`"}]`)
+	equalJSON(t, at(handlers, 1, "providers", "http_basic", "hash", "algorithm"), `"bcrypt"`)
+	equalJSON(t, at(handlers, 3, "request", "set", "X-Team"), `["a b"]`)
+	equalJSON(t, at(handlers, 3, "response"), `{"set":{"Strict-Transport-Security":["max-age=31536000"]},"deferred":true}`)
+	if len((routeOptions{}).handlers(false)) != 0 {
+		t.Fatal("no options, no handlers")
+	}
+}

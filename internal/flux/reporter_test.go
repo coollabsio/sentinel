@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/internal/serdejson"
 )
 
 func eventJSON(t *testing.T, payload *event) string {
 	t.Helper()
-	body, err := marshalJSON(payload)
+	body, err := serdejson.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,14 @@
+# Runs the render and parse functions of crates/control/src/network.rs on
+# ../cases.json and writes ../oracle-results.json. See README in main.rs.
+[package]
+name = "net-oracle"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
