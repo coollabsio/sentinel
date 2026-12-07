@@ -1,5 +1,5 @@
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -10,7 +10,9 @@ const MAX_DNS_PACKET: usize = 1232;
 /// Shorter than the endpoint drain (`discovery::DRAIN_DURATION`, 7 s), so a
 /// client that caches an answer stops using a container before it stops.
 const DNS_TTL_SECONDS: u32 = 5;
-const SYSTEMD_RESOLVED_STUB: &str = "127.0.0.53:53";
+/// The host resolver configuration. With systemd-resolved, its first
+/// nameserver is the stub `127.0.0.53`; without it, the upstream DNS server.
+const RESOLV_CONF: &str = "/etc/resolv.conf";
 /// A hung Corrosion query must not stall the single DNS request loop.
 const CORROSION_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bounds the threads that slow TCP DNS clients can hold.
@@ -426,21 +428,47 @@ fn answer_request(
     })
 }
 
-fn forward_udp(request: &[u8]) -> Option<Vec<u8>> {
-    let socket = UdpSocket::bind("127.0.0.1:0").ok()?;
+/// The first nameserver of the host that is not this server, read for each
+/// forward so a changed upstream applies at once.
+fn upstream(bind: IpAddr) -> Option<SocketAddr> {
+    parse_upstream(&std::fs::read_to_string(RESOLV_CONF).ok()?, bind)
+}
+
+fn parse_upstream(resolv_conf: &str, bind: IpAddr) -> Option<SocketAddr> {
+    resolv_conf
+        .lines()
+        .filter_map(
+            |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                ["nameserver", address, ..] => address.parse::<IpAddr>().ok(),
+                _ => None,
+            },
+        )
+        .find(|address| *address != bind && !address.is_unspecified())
+        .map(|address| SocketAddr::new(address, 53))
+}
+
+fn forward_udp(request: &[u8], bind: IpAddr) -> Option<Vec<u8>> {
+    let upstream = upstream(bind)?;
+    let local: SocketAddr = if upstream.is_ipv4() {
+        "0.0.0.0:0".parse().ok()?
+    } else {
+        "[::]:0".parse().ok()?
+    };
+    let socket = UdpSocket::bind(local).ok()?;
     socket.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     socket
         .set_write_timeout(Some(Duration::from_secs(5)))
         .ok()?;
-    socket.send_to(request, SYSTEMD_RESOLVED_STUB).ok()?;
+    socket.connect(upstream).ok()?;
+    socket.send(request).ok()?;
     let mut response = vec![0_u8; MAX_DNS_PACKET];
     let length = socket.recv(&mut response).ok()?;
     response.truncate(length);
     (response.get(..2) == request.get(..2)).then_some(response)
 }
 
-fn forward_tcp(request: &[u8]) -> Option<Vec<u8>> {
-    let address = SYSTEMD_RESOLVED_STUB.parse().ok()?;
+fn forward_tcp(request: &[u8], bind: IpAddr) -> Option<Vec<u8>> {
+    let address = upstream(bind)?;
     let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(5)).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     stream
@@ -461,7 +489,7 @@ fn forward_tcp(request: &[u8]) -> Option<Vec<u8>> {
     (response.get(..2) == request.get(..2)).then_some(response)
 }
 
-fn serve_tcp(listener: TcpListener, zone: String, corrosion_config: PathBuf) {
+fn serve_tcp(listener: TcpListener, zone: String, corrosion_config: PathBuf, bind: IpAddr) {
     let zone = Arc::new(zone);
     let corrosion_config = Arc::new(corrosion_config);
     let active = Arc::new(AtomicUsize::new(0));
@@ -474,13 +502,13 @@ fn serve_tcp(listener: TcpListener, zone: String, corrosion_config: PathBuf) {
         let corrosion_config = corrosion_config.clone();
         let active = active.clone();
         std::thread::spawn(move || {
-            serve_tcp_connection(stream, &zone, &corrosion_config);
+            serve_tcp_connection(stream, &zone, &corrosion_config, bind);
             active.fetch_sub(1, Ordering::AcqRel);
         });
     }
 }
 
-fn serve_tcp_connection(mut stream: TcpStream, zone: &str, corrosion_config: &Path) {
+fn serve_tcp_connection(mut stream: TcpStream, zone: &str, corrosion_config: &Path, bind: IpAddr) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let mut length = [0_u8; 2];
@@ -496,7 +524,7 @@ fn serve_tcp_connection(mut stream: TcpStream, zone: &str, corrosion_config: &Pa
         return;
     }
     let Some(response) = answer_request(&request, zone, corrosion_config, u16::MAX as usize)
-        .or_else(|| forward_tcp(&request))
+        .or_else(|| forward_tcp(&request, bind))
     else {
         return;
     };
@@ -522,7 +550,7 @@ pub(crate) fn run(bind: SocketAddr, zone: &str, corrosion_config: &Path) -> Resu
     std::thread::spawn({
         let zone = zone.clone();
         let corrosion_config = corrosion_config.to_path_buf();
-        move || serve_tcp(tcp_listener, zone, corrosion_config)
+        move || serve_tcp(tcp_listener, zone, corrosion_config, bind.ip())
     });
     let socket = Arc::new(socket);
     let zone = Arc::new(zone);
@@ -546,7 +574,7 @@ pub(crate) fn run(bind: SocketAddr, zone: &str, corrosion_config: &Path) -> Resu
         std::thread::spawn(move || {
             if let Some(response) =
                 answer_request(&request, &zone, &corrosion_config, MAX_DNS_PACKET)
-                    .or_else(|| forward_udp(&request))
+                    .or_else(|| forward_udp(&request, bind.ip()))
             {
                 // A failed reply to one client must not stop the resolver.
                 let _ = socket.send_to(&response, source);

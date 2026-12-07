@@ -31,9 +31,10 @@ pub(crate) const LOCAL_PORT_MARK: &str = "0x01000000";
 const LOCAL_PORTS_CONTEXT_FILE: &str = "local-ports.context";
 const BRIDGE_SYSCTL_FILE: &str = "etc/sysctl.d/90-coolify-workload-firewall.conf";
 pub(crate) const CORROSION_VERSION: &str = "v1.0.0";
-/// SHA-512 of the Corrosion v1.0.0 release archives. Change them together with `CORROSION_VERSION`.
-const CORROSION_SHA512_X86_64: &str = "d8303bd383683f990162956d69fdb89d85bcbe39df5f6d3e3b74d21237d691a764782448d19b3196db97a45b0b0ac7b2ab87fc460aa0de206cc7c7954dd074c5";
-const CORROSION_SHA512_AARCH64: &str = "23f55e40f71c3fc884f6f58eb8ebc22b5fc00511f370ce0611cec69bc3578edc5009f754b19ee96a2e68fe88fb38a062837e01a366ec0bb32dceb3076e7df6c6";
+/// SHA-512 of the Corrosion v1.0.0 archives (glibc 2.34) of github.com/coollabsio/corrosion
+/// (`SHA512SUMS` of the release). Change them together with `CORROSION_VERSION`.
+const CORROSION_SHA512_X86_64: &str = "b493c549acded6b333e9bbd22cf138a123453a66b4ffa5fd03089aea01e33e1317195a36eff05e9a3e9bf863b388498b7e5e5addedd335e4f9bc1810eeaa1421";
+const CORROSION_SHA512_AARCH64: &str = "5007304b7b20e98baef6d2137709f26fb711301ee0c21525e622b5c40ffe15625c692c19e7c8f3c0c077ca656eba740a0f9cd5d3607fbe93aead9936af41b862";
 /// The Node WireGuard IP that owns this Node's discovery rows and serves its Corrosion API.
 pub(crate) const CORROSION_OWNER_FILE: &str = "etc/corrosion/coolify-owner";
 /// The reverse zones of the discovery DNS, one name on each line. The discovery
@@ -2008,14 +2009,15 @@ pub(crate) fn inspect_corrosion(root: &Path) -> CorrosionInspectResult {
         .status()
         .is_ok_and(|status| status.success());
     let owner_ip = fs::read_to_string("/etc/corrosion/coolify-owner").unwrap_or_default();
-    let resolver_active = Command::new("resolvectl")
-        .arg("status")
-        .output()
-        .is_ok_and(|output| {
-            output.status.success()
-                && String::from_utf8_lossy(&output.stdout).contains(owner_ip.trim())
-                && String::from_utf8_lossy(&output.stdout).contains("~coolify.internal")
-        });
+    let resolver_active = !systemd_resolved_active()
+        || Command::new("resolvectl")
+            .arg("status")
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains(owner_ip.trim())
+                    && String::from_utf8_lossy(&output.stdout).contains("~coolify.internal")
+            });
     let active = corrosion_active && dns_active && resolver_active;
     let cluster_id = read_trimmed_u64("/etc/corrosion/coolify-cluster-id")
         .and_then(|value| u16::try_from(value).ok())
@@ -2243,8 +2245,9 @@ fn reverse_zones_file(zones: &[String]) -> String {
     zones.iter().map(|zone| format!("{zone}\n")).collect()
 }
 
-/// Points systemd-resolved at the discovery DNS for the internal zone and the
-/// cluster reverse zones, and gives the discovery DNS the same reverse zones.
+/// Points systemd-resolved, when it runs, at the discovery DNS for the internal
+/// zone and the cluster reverse zones, and gives the discovery DNS the same
+/// reverse zones.
 /// While the routing changes, the discovery DNS keeps the zones of both the
 /// old and the new routing, so it never forwards a name that is routed to it.
 fn configure_discovery_resolver(
@@ -2263,6 +2266,13 @@ fn configure_discovery_resolver(
         both.dedup();
         write_if_changed(&zones_path, reverse_zones_file(&both).as_bytes(), 0o644)?;
     }
+    // Without systemd-resolved, only the containers use the discovery DNS: they
+    // get it with --dns, and it forwards other names to the host upstream.
+    let commands = if systemd_resolved_active() {
+        commands
+    } else {
+        Vec::new()
+    };
     for arguments in commands {
         run(
             Command::new("resolvectl").args(arguments),
@@ -2295,6 +2305,13 @@ fn stale_discovery_resolvers(root: &Path) -> Vec<AppliedWireguard> {
             current.as_deref() != Some(reverse_zones_file(&zones).as_str())
         })
         .collect()
+}
+
+fn systemd_resolved_active() -> bool {
+    Command::new("systemctl")
+        .args(["is-active", "--quiet", "systemd-resolved.service"])
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn refresh_discovery_resolver(root: &Path) -> Result<(), String> {
@@ -2379,7 +2396,7 @@ fn corrosion_download(version: &str, architecture: &str) -> Result<String, Strin
         _ => return Err("The host architecture is not supported by Corrosion.".into()),
     };
     Ok(format!(
-        "https://github.com/superfly/corrosion/releases/download/{version}/corrosion-{target}.tar.gz"
+        "https://github.com/coollabsio/corrosion/releases/download/{version}/corrosion-{target}.tar.gz"
     ))
 }
 
@@ -4482,7 +4499,7 @@ mod tests {
     fn corrosion_download_is_pinned_to_the_tested_release_and_architecture() {
         assert_eq!(
             corrosion_download(CORROSION_VERSION, "x86_64").unwrap(),
-            "https://github.com/superfly/corrosion/releases/download/v1.0.0/corrosion-x86_64-unknown-linux-gnu.tar.gz"
+            "https://github.com/coollabsio/corrosion/releases/download/v1.0.0/corrosion-x86_64-unknown-linux-gnu.tar.gz"
         );
         assert!(corrosion_download(CORROSION_VERSION, "unknown").is_err());
     }
