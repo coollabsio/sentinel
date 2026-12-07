@@ -20,10 +20,11 @@ import (
 )
 
 // cacheSizeKiB is the SQLite page cache of each connection, in KiB (negative
-// cache_size). It is heap memory that never shrinks, and each store has two
-// connections. A miss reads from the kernel page cache, so a small value costs
-// little speed.
-const cacheSizeKiB = -2000
+// cache_size). It is memory that never shrinks, and a file-backed store has
+// 1 + readerConns connections. A miss reads from the kernel page cache, so a
+// small value costs little speed: with a 77 MB metrics database, 500 KiB
+// instead of 2000 KiB used 8-18 MB less at the same API throughput.
+const cacheSizeKiB = -500
 
 // busyTimeoutMs is the busy timeout rusqlite sets on every connection it opens.
 const busyTimeoutMs = 5000
