@@ -35,7 +35,7 @@ func analyticsStore(t *testing.T) *AnalyticsStore {
 // execForTest runs sql on the writer connection, to inject a failure into a
 // transaction.
 func (s *AnalyticsStore) execForTest(query string) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, query)
 		return err
 	})
@@ -51,7 +51,7 @@ const (
 func TestWriterPragmasTakeEffect(t *testing.T) {
 	s := analyticsStore(t)
 	var autocheckpoint, autoVacuum, busy int64
-	ok(t, s.withConn(func(c *sql.Conn) error {
+	ok(t, s.withConn(func(c *conn) error {
 		if err := queryRow(c, "PRAGMA wal_autocheckpoint", nil, &autocheckpoint); err != nil {
 			return err
 		}
@@ -570,7 +570,7 @@ func queryPlan(t *testing.T, s *AnalyticsStore, query string, params int) string
 		args[i] = int64(0)
 	}
 	var details []string
-	ok(t, s.withReader(func(c *sql.Conn) error {
+	ok(t, s.withReader(func(c *conn) error {
 		var err error
 		details, err = collect(c, func(r scanner) (string, error) {
 			var id, parent, notused int64
@@ -957,7 +957,7 @@ func TestCityCoordsReturnsOnlyTheRequestedKnownValues(t *testing.T) {
 func TestApplyAddsTheCityCoordsTableToAnExistingDatabase(t *testing.T) {
 	s := analyticsStore(t)
 	ok(t, s.execForTest("DROP TABLE traffic_city_coords"))
-	ok(t, s.withConn(func(c *sql.Conn) error { return applyTrafficSchema(c) }))
+	ok(t, s.withConn(func(c *conn) error { return applyTrafficSchema(c) }))
 	ok(t, s.RecordCityCoords([]CityCoordRow{coord("DE|BE|Berlin", 52.52, 13.405)}))
 	if n := len(must(s.CityCoords([]string{"DE|BE|Berlin"}))); n != 1 {
 		t.Fatalf("%d", n)

@@ -49,7 +49,7 @@ var realCols = []string{
 func (s *Store) Cleanup(retentionDays uint32, nowMs int64) (uint64, error) {
 	cutoff := nowMs - int64(retentionDays)*86_400_000
 	var deleted uint64
-	err := s.withConn(func(c *sql.Conn) error {
+	err := s.withConn(func(c *conn) error {
 		for _, table := range timeIndexedTables {
 			n, err := exec(c, fmt.Sprintf(`DELETE FROM %[1]s WHERE time < ?1 AND time NOT IN
                      (SELECT DISTINCT time FROM %[1]s ORDER BY time DESC LIMIT 10)`, table), cutoff)
@@ -86,7 +86,7 @@ func (s *Store) Cleanup(retentionDays uint32, nowMs int64) (uint64, error) {
 // the file system and returns how many it released.
 func (s *Store) ReleaseFreePages() (uint64, error) {
 	var free int64
-	err := s.withConn(func(c *sql.Conn) error {
+	err := s.withConn(func(c *conn) error {
 		if err := queryRow(c, "PRAGMA freelist_count", nil, &free); err != nil {
 			return err
 		}
@@ -109,8 +109,8 @@ func (s *Store) Downsample(nowMs int64) (uint64, error) {
 	cutoff := nowMs - DownsampleAfterMs
 	cutoff -= remEuclid(cutoff, BucketMs)
 	var collapsed uint64
-	err := s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
+	err := s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			var lower sql.NullInt64
 			err := queryRow(tx, "SELECT value FROM sentinel_meta WHERE key = 'downsample_cutoff'", nil, &lower)
 			if err != nil && err != sql.ErrNoRows {
@@ -184,7 +184,7 @@ func tenthNewestTime(q querier, table string) (*int64, error) {
 // the previous cutoff) as one row per minute bucket, keyed on (bucket, entity)
 // when entity is set, each column replaced by its bucket mean. It returns the
 // number of raw rows it replaced.
-func bucketTable(tx *sql.Tx, table, entity string, cols []string, lowerPredicate string, cutoff int64) (int64, error) {
+func bucketTable(tx querier, table, entity string, cols []string, lowerPredicate string, cutoff int64) (int64, error) {
 	colList := strings.Join(cols, ", ")
 	var create, insert string
 	if entity == "" {

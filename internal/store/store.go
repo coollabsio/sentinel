@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,13 +28,31 @@ const cacheSizeKiB = -2000
 // busyTimeoutMs is the busy timeout rusqlite sets on every connection it opens.
 const busyTimeoutMs = 5000
 
+// stmtCacheCap is how many prepared statements a connection keeps, the
+// rusqlite default (STATEMENT_CACHE_DEFAULT_CAPACITY). History queries carry
+// bucket_ms in their text, so the cache must be bounded.
+const stmtCacheCap = 16
+
+type cachedStmt struct {
+	query string
+	stmt  *sql.Stmt
+}
+
 // conn is one SQLite connection with the lock that serializes its users, the
 // Go form of the Rust Arc<Mutex<rusqlite::Connection>>. Go mutexes are not
 // poisoned by a panic, so the Rust Poisoned error has no counterpart.
+//
+// As a querier it runs each query as a prepared statement that it keeps for
+// the next call with the same text, like rusqlite's prepare_cached: SQLite
+// parses and plans a query once per connection, not once per call. SQLite
+// prepares a kept statement again by itself after a schema change. Only the
+// callbacks of with and tx may use it as a querier, because they hold the lock.
 type conn struct {
 	mu sync.Mutex
 	db *sql.DB
 	c  *sql.Conn
+	// stmts holds at most stmtCacheCap statements, most recently used first.
+	stmts []cachedStmt
 }
 
 func openConn(dsn string) (*conn, error) {
@@ -49,22 +68,88 @@ func openConn(dsn string) (*conn, error) {
 	return &conn{db: db, c: c}, nil
 }
 
+// close waits for the connection's current user, then closes its statements
+// and the connection.
 func (c *conn) close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, e := range c.stmts {
+		_ = e.stmt.Close()
+	}
+	c.stmts = nil
 	return errors.Join(c.c.Close(), c.db.Close())
 }
 
 // with runs f while holding the connection's lock. SQLite errors get the
 // "sqlite: " prefix of the Rust StoreError::Sqlite.
-func (c *conn) with(f func(*sql.Conn) error) error {
+func (c *conn) with(f func(*conn) error) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := f(c.c); err != nil {
+	if err := f(c); err != nil {
 		return fmt.Errorf("sqlite: %w", err)
 	}
 	return nil
 }
 
-// querier is what *sql.Conn and *sql.Tx share, so a helper runs on either.
+// tx runs f in a transaction (see inTx). f runs its statements on c: they are
+// in the transaction because it is open on c's one connection. A sql.Tx would
+// prepare each kept statement again (Tx.StmtContext reuses only a statement of
+// the DB pool, not one of a Conn).
+func (c *conn) tx(f func(tx *conn) error) error {
+	return inTx(c.c, func(*sql.Tx) error { return f(c) })
+}
+
+// prepared returns the kept statement of query, preparing it on first use. A
+// full cache closes its least recently used statement, so the rows of a query
+// must be closed before the connection runs the next one.
+func (c *conn) prepared(ctx context.Context, query string) (*sql.Stmt, error) {
+	for i, e := range c.stmts {
+		if e.query == query {
+			copy(c.stmts[1:i+1], c.stmts[:i])
+			c.stmts[0] = e
+			return e.stmt, nil
+		}
+	}
+	stmt, err := c.c.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if last := len(c.stmts) - 1; last == stmtCacheCap-1 {
+		_ = c.stmts[last].stmt.Close()
+		c.stmts = c.stmts[:last]
+	}
+	c.stmts = slices.Insert(c.stmts, 0, cachedStmt{query, stmt})
+	return stmt, nil
+}
+
+func (c *conn) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	stmt, err := c.prepared(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return stmt.ExecContext(ctx, args...)
+}
+
+func (c *conn) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	stmt, err := c.prepared(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return stmt.QueryContext(ctx, args...)
+}
+
+func (c *conn) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	stmt, err := c.prepared(ctx, query)
+	if err != nil {
+		// Only database/sql can put an error in a Row. The unprepared query
+		// fails with the same error.
+		return c.c.QueryRowContext(ctx, query, args...)
+	}
+	return stmt.QueryRowContext(ctx, args...)
+}
+
+// querier is what *sql.Conn, *sql.Tx and *conn share, so a helper runs on any
+// of them.
 type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -172,7 +257,47 @@ func fileDSN(path, query string) string {
 	return dsn
 }
 
-// openReader opens the read-only connection of a file-backed store.
+// readerConns is the number of read-only connections of a file-backed store.
+// One connection serializes every API read; modernc's SQLite runs a query
+// several times slower than the C library, so one reader caps concurrent
+// reads well below the Rust build. Each connection adds up to cacheSizeKiB of
+// page cache.
+const readerConns = 4
+
+// readers lends read-only connections, one per caller at a time.
+type readers chan *conn
+
+func (r readers) with(f func(*conn) error) error {
+	c := <-r
+	defer func() { r <- c }()
+	return c.with(f)
+}
+
+// openReaders opens the readers of a file-backed store, or lends the writer
+// itself for an in-memory store (path == ""). It closes w and every opened
+// reader on failure.
+func openReaders(w *conn, path string) (readers, error) {
+	if path == "" {
+		r := make(readers, 1)
+		r <- w
+		return r, nil
+	}
+	r := make(readers, readerConns)
+	for range readerConns {
+		c, err := openReader(path)
+		if err != nil {
+			for len(r) > 0 {
+				(<-r).close()
+			}
+			w.close()
+			return nil, fmt.Errorf("sqlite: %w", err)
+		}
+		r <- c
+	}
+	return r, nil
+}
+
+// openReader opens one read-only connection of a file-backed store.
 func openReader(path string) (*conn, error) {
 	ro, err := openConn(fileDSN(path, "mode=ro"))
 	if err != nil {
@@ -244,14 +369,14 @@ func openRecovering[T any](path, what string, open func(string) (T, error)) (T, 
 }
 
 // Store holds the metrics database. It has a single read-write connection,
-// which serializes all writes (collector inserts, retention, migration), and a
-// read-only connection for the API's queries. In WAL mode a reader sees the
-// latest committed snapshot without blocking the writer. For an in-memory
-// store a second ":memory:" connection would be a distinct empty database, so
-// the reader is the writer there.
+// which serializes all writes (collector inserts, retention, migration), and
+// readerConns read-only connections for the API's queries. In WAL mode a
+// reader sees the latest committed snapshot without blocking the writer or
+// the other readers. For an in-memory store a second ":memory:" connection
+// would be a distinct empty database, so the writer is the only reader there.
 type Store struct {
-	writer *conn
-	reader *conn
+	writer  *conn
+	readers readers
 }
 
 // Open opens (creating, migrating and compacting as needed) the metrics
@@ -283,16 +408,11 @@ func newStore(w *conn, path string) (*Store, error) {
 		w.close()
 		return nil, fmt.Errorf("sqlite: %w", err)
 	}
-	s := &Store{writer: w, reader: w}
-	if path != "" {
-		r, err := openReader(path)
-		if err != nil {
-			w.close()
-			return nil, fmt.Errorf("sqlite: %w", err)
-		}
-		s.reader = r
+	r, err := openReaders(w, path)
+	if err != nil {
+		return nil, err
 	}
-	return s, nil
+	return &Store{writer: w, readers: r}, nil
 }
 
 func initMetricsConn(c *sql.Conn) error {
@@ -331,18 +451,20 @@ func initMetricsConn(c *sql.Conn) error {
 
 // Close closes both connections.
 func (s *Store) Close() error {
-	return closeBoth(s.writer, s.reader)
+	return closeAll(s.writer, s.readers)
 }
 
-func closeBoth(writer, reader *conn) error {
+func closeAll(writer *conn, r readers) error {
 	err := writer.close()
-	if reader != writer {
-		err = errors.Join(err, reader.close())
+	for range cap(r) {
+		if c := <-r; c != writer {
+			err = errors.Join(err, c.close())
+		}
 	}
 	return err
 }
 
-func (s *Store) withConn(f func(*sql.Conn) error) error   { return s.writer.with(f) }
-func (s *Store) withReader(f func(*sql.Conn) error) error { return s.reader.with(f) }
+func (s *Store) withConn(f func(*conn) error) error   { return s.writer.with(f) }
+func (s *Store) withReader(f func(*conn) error) error { return s.readers.with(f) }
 
 func sinceMs(start time.Time) int64 { return time.Since(start).Milliseconds() }

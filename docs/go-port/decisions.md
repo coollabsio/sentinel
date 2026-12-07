@@ -37,3 +37,5 @@
 | 33 | 2026-12-07 | perf | measured, one run each: Go server slower on DB-heavy routes at c=10 (cpu/history ~35k vs 100-130k rps, summary ~11k vs 40-70k); cheap routes equal; OPEN | notes/sentinel-bench.md |
 | 34 | 2026-12-07 | swap | Rust removed; last Rust commit a20f070; proto moved to proto/; oracle generators removed, goldens kept (docs/go-port/oracles.md) | |
 | 35 | 2026-12-07 | swap verify | gofmt, vet, staticcheck, govulncheck clean; go test -race all pass; 3 images build, static binary; diff-http Go vs Rust 384/384 both orders | |
+| 36 | 2026-12-07 | perf | root cause: Go re-prepared SQL per call (Rust used prepare_cached). Added per-connection LRU statement cache (16, as rusqlite): HostSummary 46.5 -> 23.4 us/op (median of 5) | internal/store/bench_test.go |
+| 37 | 2026-12-07 | perf | single reader mutex bound Go to 1.9 cores; 4 read-only connections per store. /api/summary c=10: 11.8-12.4k -> 35.9-47.5k rps (Rust 60.6-76.2k); cpu/history 17-31k -> 45-85k (Rust 57-117k); RSS after load Go 33.4 MB vs Rust 32.5 MB. 3 runs each, same host; user does not need Rust-level performance | |

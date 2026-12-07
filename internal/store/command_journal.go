@@ -119,7 +119,7 @@ func (j *CommandJournal) Start(commandID string, request []byte, nowMs int64) (C
 	if err != nil || state != CommandMissing {
 		return state, result, err
 	}
-	err = j.conn.with(func(c *sql.Conn) error {
+	err = j.conn.with(func(c *conn) error {
 		_, err := exec(c, "INSERT INTO command_executions (command_id, request, status, started_at) VALUES (?1, ?2, 'running', ?3)",
 			commandID, requestDigest(request), nowMs)
 		return err
@@ -135,7 +135,7 @@ func (j *CommandJournal) Start(commandID string, request []byte, nowMs int64) (C
 // result (empty when none was stored).
 func (j *CommandJournal) Lookup(commandID string, request []byte) (CommandState, []byte, error) {
 	state, result := CommandMissing, []byte(nil)
-	err := j.conn.with(func(c *sql.Conn) error {
+	err := j.conn.with(func(c *conn) error {
 		var stored, res []byte
 		var status string
 		err := queryRow(c, "SELECT request, result, status FROM command_executions WHERE command_id = ?1",
@@ -164,7 +164,7 @@ func (j *CommandJournal) Lookup(commandID string, request []byte) (CommandState,
 
 // Finish stores the result of a running command and marks it completed.
 func (j *CommandJournal) Finish(commandID string, result []byte, nowMs int64) error {
-	return j.conn.with(func(c *sql.Conn) error {
+	return j.conn.with(func(c *conn) error {
 		_, err := exec(c, "UPDATE command_executions SET result = ?2, status = 'completed', completed_at = ?3 WHERE command_id = ?1 AND status = 'running'",
 			commandID, blob(result), nowMs)
 		return err
@@ -176,7 +176,7 @@ func (j *CommandJournal) Finish(commandID string, result []byte, nowMs int64) er
 // returns the number of rows deleted.
 func (j *CommandJournal) Cleanup(nowMs int64) (uint64, error) {
 	var deleted uint64
-	err := j.conn.with(func(c *sql.Conn) error {
+	err := j.conn.with(func(c *conn) error {
 		cutoff := saturatingSub(nowMs, int64(j.retentionDays)*dayMs)
 		n, err := exec(c, "DELETE FROM command_executions WHERE status = 'completed' AND completed_at < ?1", cutoff)
 		if err != nil {

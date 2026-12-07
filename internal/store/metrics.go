@@ -213,14 +213,14 @@ func historySQL(cols, table, filter, order string, bucketMs int64) string {
 }
 
 func (s *Store) InsertCPU(time int64, percent float64) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, "INSERT OR REPLACE INTO cpu_usage (time, percent) VALUES (?1, ?2)", time, percent)
 		return err
 	})
 }
 
 func (s *Store) InsertMemory(row MemRow) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, `INSERT OR REPLACE INTO memory_usage
                  (time, total, available, used, used_percent, free)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
@@ -235,20 +235,11 @@ func batch[T any](s *Store, rows []T, stmts []string, args func(T) [][]any) erro
 	if len(rows) == 0 {
 		return nil
 	}
-	return s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
-			prepared := make([]*sql.Stmt, len(stmts))
-			for i, q := range stmts {
-				st, err := tx.Prepare(q)
-				if err != nil {
-					return err
-				}
-				defer st.Close()
-				prepared[i] = st
-			}
+	return s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			for _, r := range rows {
 				for i, a := range args(r) {
-					if _, err := prepared[i].Exec(a...); err != nil {
+					if _, err := exec(tx, stmts[i], a...); err != nil {
 						return err
 					}
 				}
@@ -335,10 +326,10 @@ func scanHostStatus(r scanner) (HostStatusRow, error) {
 	return v, err
 }
 
-// readAll runs a query on the reader connection and scans every row.
+// readAll runs a query on a reader connection and scans every row.
 func readAll[T any](s *Store, scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
 	var out []T
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = collect(c, scan, query, args...)
 		return err
@@ -346,10 +337,10 @@ func readAll[T any](s *Store, scan func(scanner) (T, error), query string, args 
 	return out, err
 }
 
-// readOne runs a one-row query on the reader connection.
+// readOne runs a one-row query on a reader connection.
 func readOne[T any](s *Store, f func(querier) (*T, error)) (*T, error) {
 	var out *T
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = f(c)
 		return err
@@ -406,7 +397,7 @@ func (s *Store) InsertContainerDiskBatch(time int64, rows []ContainerDiskSample)
 }
 
 func (s *Store) InsertNetwork(time int64, rxBytesPerSec, txBytesPerSec float64) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, `INSERT OR REPLACE INTO network_usage (time, rx_bytes_per_sec, tx_bytes_per_sec)
                  VALUES (?1, ?2, ?3)`, time, rxBytesPerSec, txBytesPerSec)
 		return err
@@ -414,7 +405,7 @@ func (s *Store) InsertNetwork(time int64, rxBytesPerSec, txBytesPerSec float64) 
 }
 
 func (s *Store) InsertLoad(time int64, load1, load5, load15 float64) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, `INSERT OR REPLACE INTO load_average (time, load1, load5, load15)
                  VALUES (?1, ?2, ?3, ?4)`, time, load1, load5, load15)
 		return err
@@ -423,7 +414,7 @@ func (s *Store) InsertLoad(time int64, load1, load5, load15 float64) error {
 
 // UpsertHostStatus replaces the singleton host status row.
 func (s *Store) UpsertHostStatus(row HostStatusRow) error {
-	return s.withConn(func(c *sql.Conn) error {
+	return s.withConn(func(c *conn) error {
 		_, err := exec(c, `INSERT OR REPLACE INTO host_status
                  (id, uptime_seconds, swap_total, swap_used, swap_free, swap_used_percent, time)
                  VALUES (0, ?1, ?2, ?3, ?4, ?5, ?6)`,
@@ -459,8 +450,8 @@ func (s *Store) UpsertContainerStatusBatch(time int64, rows []ContainerStatusSam
 // deleted.
 func (s *Store) PruneContainerStatus(live []string) (uint64, error) {
 	var n uint64
-	err := s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
+	err := s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			ids, err := collect(tx, func(r scanner) (string, error) {
 				var id string
 				return id, r.Scan(&id)
@@ -550,12 +541,12 @@ func (s *Store) ContainerDiskHistory(id string, from, to, bucketMs int64) ([]Con
 }
 
 // HostSummary returns the latest host cpu, memory, disk, network, load and
-// host-status rows in one hold of the reader lock, which keeps /api/summary
+// host-status rows in one hold of a reader's lock, which keeps /api/summary
 // cheap under concurrency. Each read is an index tail read or a singleton
 // lookup.
 func (s *Store) HostSummary() (HostSummaryRows, error) {
 	var out HostSummaryRows
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		if out.CPU, err = optional(c, scanCPU, fmt.Sprintf("SELECT %s FROM cpu_usage ORDER BY time DESC LIMIT 1", cpuCols)); err != nil {
 			return err
@@ -580,10 +571,10 @@ func (s *Store) HostSummary() (HostSummaryRows, error) {
 
 // HostUsageWindow returns the average, peak and count of host CPU percent and
 // memory used percent over rows with time >= since (millis), in one hold of
-// the reader lock.
+// a reader's lock.
 func (s *Store) HostUsageWindow(since int64) (HostUsageWindow, error) {
 	var out HostUsageWindow
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		stats := func(query string) (*UsageStats, error) {
 			var avg, max sql.NullFloat64
 			var samples int64
@@ -607,7 +598,7 @@ func (s *Store) HostUsageWindow(since int64) (HostUsageWindow, error) {
 
 // LatestContainerMetrics returns the latest cpu, memory, disk, network and
 // status of every container that has recorded any of them, sorted by id. One
-// hold of the reader lock covers every query.
+// hold of a reader's lock covers every query.
 func (s *Store) LatestContainerMetrics() ([]ContainerMetrics, error) {
 	byID := map[string]*ContainerMetrics{}
 	entry := func(id string) *ContainerMetrics {
@@ -618,7 +609,7 @@ func (s *Store) LatestContainerMetrics() ([]ContainerMetrics, error) {
 		}
 		return m
 	}
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		cpu, err := collect(c, func(r scanner) (ContainerMetrics, error) {
 			var v CPURow
 			var m ContainerMetrics

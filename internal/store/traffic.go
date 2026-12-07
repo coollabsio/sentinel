@@ -9,7 +9,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"strings"
@@ -305,11 +304,12 @@ func (r TierRows) Len() int { return len(r.Stats) + len(r.Paths) + len(r.Breakdo
 func (r TierRows) IsEmpty() bool { return r.Len() == 0 }
 
 // AnalyticsStore holds the traffic database: one read-write connection that
-// serializes the minute flush, compaction and retention, and one read-only
-// connection for range queries (the writer itself for an in-memory store).
+// serializes the minute flush, compaction and retention, and readerConns
+// read-only connections for range queries (the writer itself for an
+// in-memory store).
 type AnalyticsStore struct {
-	writer *conn
-	reader *conn
+	writer  *conn
+	readers readers
 }
 
 // OpenAnalytics opens (creating and migrating as needed) the traffic database
@@ -354,29 +354,24 @@ func newAnalyticsStore(w *conn, path string) (*AnalyticsStore, error) {
 		w.close()
 		return nil, fmt.Errorf("sqlite: %w", err)
 	}
-	s := &AnalyticsStore{writer: w, reader: w}
-	if path != "" {
-		r, err := openReader(path)
-		if err != nil {
-			w.close()
-			return nil, fmt.Errorf("sqlite: %w", err)
-		}
-		s.reader = r
+	r, err := openReaders(w, path)
+	if err != nil {
+		return nil, err
 	}
-	return s, nil
+	return &AnalyticsStore{writer: w, readers: r}, nil
 }
 
 // Close closes both connections.
-func (s *AnalyticsStore) Close() error { return closeBoth(s.writer, s.reader) }
+func (s *AnalyticsStore) Close() error { return closeAll(s.writer, s.readers) }
 
-func (s *AnalyticsStore) withConn(f func(*sql.Conn) error) error   { return s.writer.with(f) }
-func (s *AnalyticsStore) withReader(f func(*sql.Conn) error) error { return s.reader.with(f) }
+func (s *AnalyticsStore) withConn(f func(*conn) error) error   { return s.writer.with(f) }
+func (s *AnalyticsStore) withReader(f func(*conn) error) error { return s.readers.with(f) }
 
 // Checkpoint runs wal_checkpoint(TRUNCATE): it copies the WAL into the
 // database file and truncates the -wal file to zero. A concurrent reader can
 // make it fall back to a partial checkpoint; the next tick truncates.
 func (s *AnalyticsStore) Checkpoint() error {
-	return s.withConn(func(c *sql.Conn) error { return checkpointTruncate(c) })
+	return s.withConn(func(c *conn) error { return checkpointTruncate(c) })
 }
 
 // FlushWindow writes one minute window's aggregated rows to the 1m tier.
@@ -388,8 +383,8 @@ func (s *AnalyticsStore) FlushWindow(stats []StatsRow, paths []PathRow, breakdow
 // the same transaction, so a reader never sees a city row before its
 // coordinates.
 func (s *AnalyticsStore) FlushWindowWithCoords(stats []StatsRow, paths []PathRow, breakdown []BreakdownRow, cityCoords []CityCoordRow) error {
-	return s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
+	return s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			if err := insertRows(tx, TierM1, stats, paths, breakdown); err != nil {
 				return err
 			}
@@ -402,8 +397,8 @@ func (s *AnalyticsStore) FlushWindowWithCoords(stats []StatsRow, paths []PathRow
 // conflict the counters sum and the sketch blobs are replaced (callers pass
 // fully merged sketches).
 func (s *AnalyticsStore) WriteRows(tier Tier, stats []StatsRow, paths []PathRow, breakdown []BreakdownRow) error {
-	return s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error { return insertRows(tx, tier, stats, paths, breakdown) })
+	return s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error { return insertRows(tx, tier, stats, paths, breakdown) })
 	})
 }
 
@@ -413,8 +408,8 @@ func (s *AnalyticsStore) RecordCityCoords(rows []CityCoordRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	return s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error { return insertCityCoords(tx, rows) })
+	return s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error { return insertCityCoords(tx, rows) })
 	})
 }
 
@@ -432,7 +427,7 @@ func (s *AnalyticsStore) CityCoords(values []string) (map[string]LatLon, error) 
 		}
 	}
 	out := make(map[string]LatLon, len(wanted))
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		for start := 0; start < len(wanted); start += cityCoordsChunk {
 			chunk := wanted[start:min(start+cityCoordsChunk, len(wanted))]
 			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
@@ -464,8 +459,8 @@ func (s *AnalyticsStore) CityCoords(values []string) (map[string]LatLon, error) 
 // nothing and does not call merge. It returns the number of rows written.
 func (s *AnalyticsStore) CompactWindow(fromTier, toTier Tier, fromBucket, toBucket int64, merge func(finer, coarse TierRows) TierRows) (int, error) {
 	written := 0
-	err := s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
+	err := s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			finer, err := selectTierRows(tx, fromTier, fromBucket, toBucket)
 			if err != nil || finer.IsEmpty() {
 				return err
@@ -527,7 +522,7 @@ func (s *AnalyticsStore) DistinctBucketsBefore(tier Tier, cutoff int64) ([]int64
 
 func analyticsRead[T any](s *AnalyticsStore, scan func(scanner) (T, error), query string, args ...any) ([]T, error) {
 	var out []T
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = collect(c, scan, query, args...)
 		return err
@@ -584,7 +579,7 @@ func (s *AnalyticsStore) BreakdownTotals(tier Tier, f *AppFilter, dims []string,
 	}
 	type acc struct{ requests, bytesOut int64 }
 	groups := map[string]map[string]*acc{}
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		rows, err := c.QueryContext(context.Background(), breakdownTotalsSQL(tier, f, len(dims)), args...)
 		if err != nil {
 			return err
@@ -628,7 +623,7 @@ func (s *AnalyticsStore) BreakdownTotals(tier Tier, f *AppFilter, dims []string,
 // apps.
 func (s *AnalyticsStore) StatsRowsBetween(tier Tier, from, to int64) ([]StatsRow, error) {
 	var out []StatsRow
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = selectStats(c, tier, from, to)
 		return err
@@ -639,7 +634,7 @@ func (s *AnalyticsStore) StatsRowsBetween(tier Tier, from, to int64) ([]StatsRow
 // PathsRowsBetween returns every tier path row in [from, to), across all apps.
 func (s *AnalyticsStore) PathsRowsBetween(tier Tier, from, to int64) ([]PathRow, error) {
 	var out []PathRow
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = selectPaths(c, tier, from, to)
 		return err
@@ -651,7 +646,7 @@ func (s *AnalyticsStore) PathsRowsBetween(tier Tier, from, to int64) ([]PathRow,
 // all apps and dimensions.
 func (s *AnalyticsStore) BreakdownRowsBetween(tier Tier, from, to int64) ([]BreakdownRow, error) {
 	var out []BreakdownRow
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var err error
 		out, err = selectBreakdown(c, tier, from, to)
 		return err
@@ -673,7 +668,7 @@ func (s *AnalyticsStore) DeleteBefore(tier Tier, cutoff int64) (int, error) {
 	total := 0
 	for _, table := range trafficTables {
 		var n int64
-		err := s.withConn(func(c *sql.Conn) error {
+		err := s.withConn(func(c *conn) error {
 			var err error
 			n, err = exec(c, fmt.Sprintf("DELETE FROM %s_%s WHERE bucket < ?1", table, tier.suffix()), cutoff)
 			return err
@@ -690,8 +685,8 @@ func (s *AnalyticsStore) DeleteBefore(tier Tier, cutoff int64) (int, error) {
 // dimension row whose value keep rejects, and returns the number deleted.
 func (s *AnalyticsStore) DeleteBreakdownValues(dimension string, keep func(string) bool) (int, error) {
 	total := 0
-	err := s.withConn(func(c *sql.Conn) error {
-		return inTx(c, func(tx *sql.Tx) error {
+	err := s.withConn(func(c *conn) error {
+		return c.tx(func(tx *conn) error {
 			for _, t := range tiers {
 				table := "traffic_breakdown_" + t.suffix()
 				values, err := collect(tx, func(r scanner) (string, error) {
@@ -740,7 +735,7 @@ func (s *AnalyticsStore) Retention(now int64, m1Hours, h1Days, d1Days uint32) (i
 		total += n
 	}
 	var pruned int64
-	err := s.withConn(func(c *sql.Conn) error {
+	err := s.withConn(func(c *conn) error {
 		var err error
 		pruned, err = exec(c, `DELETE FROM traffic_city_coords WHERE value NOT IN (
                      SELECT value FROM traffic_breakdown_1m WHERE dimension = 'city'
@@ -765,36 +760,16 @@ func (s *AnalyticsStore) Apps() ([]string, error) {
                  ORDER BY app`)
 }
 
-func insertCityCoords(tx *sql.Tx, rows []CityCoordRow) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	st, err := tx.Prepare(`INSERT INTO traffic_city_coords (value, lat, lon) VALUES (?1, ?2, ?3)
-         ON CONFLICT(value) DO UPDATE SET lat = excluded.lat, lon = excluded.lon`)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
-	for _, r := range rows {
-		if _, err := st.Exec(r.Value, r.Lat, r.Lon); err != nil {
-			return err
-		}
-	}
-	return nil
+func insertCityCoords(tx querier, rows []CityCoordRow) error {
+	return execEach(tx, `INSERT INTO traffic_city_coords (value, lat, lon) VALUES (?1, ?2, ?3)
+         ON CONFLICT(value) DO UPDATE SET lat = excluded.lat, lon = excluded.lon`, rows,
+		func(r CityCoordRow) []any { return []any{r.Value, r.Lat, r.Lon} })
 }
 
 // execEach runs query once per row with the row's arguments.
-func execEach[T any](tx *sql.Tx, query string, rows []T, args func(T) []any) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	st, err := tx.Prepare(query)
-	if err != nil {
-		return err
-	}
-	defer st.Close()
+func execEach[T any](tx querier, query string, rows []T, args func(T) []any) error {
 	for _, r := range rows {
-		if _, err := st.Exec(args(r)...); err != nil {
+		if _, err := exec(tx, query, args(r)...); err != nil {
 			return err
 		}
 	}
@@ -804,7 +779,7 @@ func execEach[T any](tx *sql.Tx, query string, rows []T, args func(T) []any) err
 // insertRows upserts a batch into tier's three tables: on conflict the
 // counters sum and the sketch blobs are replaced. Shared by WriteRows and
 // CompactWindow so the two cannot drift.
-func insertRows(tx *sql.Tx, tier Tier, stats []StatsRow, paths []PathRow, breakdown []BreakdownRow) error {
+func insertRows(tx querier, tier Tier, stats []StatsRow, paths []PathRow, breakdown []BreakdownRow) error {
 	sfx := tier.suffix()
 	err := execEach(tx, fmt.Sprintf(`INSERT INTO traffic_stats_%s
                 (bucket, app, host, requests, bytes_in, bytes_out, s2xx, s3xx, s4xx, s5xx, latency_tdigest, uniques_hll)
@@ -889,7 +864,7 @@ func selectBreakdown(q querier, tier Tier, from, to int64) ([]BreakdownRow, erro
 // deleteRange deletes tier's rows of table in [from, to). CompactWindow must
 // delete exactly the rows it consumed: a bucket still queued for a later pass
 // would otherwise be dropped un-compacted.
-func deleteRange(tx *sql.Tx, table string, tier Tier, from, to int64) error {
+func deleteRange(tx querier, table string, tier Tier, from, to int64) error {
 	_, err := exec(tx, fmt.Sprintf("DELETE FROM %s_%s WHERE bucket >= ?1 AND bucket < ?2", table, tier.suffix()), from, to)
 	return err
 }

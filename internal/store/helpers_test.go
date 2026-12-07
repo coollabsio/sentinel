@@ -51,7 +51,7 @@ func rawExec(t *testing.T, path, query string, args ...any) {
 	}
 }
 
-func tmpPath(t *testing.T, name string) string {
+func tmpPath(t testing.TB, name string) string {
 	return filepath.Join(t.TempDir(), name)
 }
 

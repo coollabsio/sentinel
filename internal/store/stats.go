@@ -1,7 +1,6 @@
 package store
 
 import (
-	"database/sql"
 	"fmt"
 )
 
@@ -39,7 +38,7 @@ var tableSizes = [6][2]string{
 // the database file size.
 func (s *Store) DBStats() (DBStats, error) {
 	var out DBStats
-	err := s.withReader(func(c *sql.Conn) error {
+	err := s.withReader(func(c *conn) error {
 		var pageCount, pageSize int64
 		if err := queryRow(c, "PRAGMA page_count", nil, &pageCount); err != nil {
 			return err
