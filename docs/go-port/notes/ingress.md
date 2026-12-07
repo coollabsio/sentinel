@@ -6,7 +6,7 @@
 ## Evidence
 
 - `testdata/rust/*` are outputs of the Rust code for fixed inputs
-  (`go_oracle.rs.txt` at commit `a20f070`, see `docs/go-port/oracles.md`): a Caddy configuration with every route kind
+  (`go_oracle.rs.txt`): a Caddy configuration with every route kind
   (options, paths, strip, redirects, HTTP-only, TLS, challenges, duplicate
   upstreams), the bootstrap configuration, stored options with `<&>"`, the
   unit, the issuer settings file, a sealed secret, an account key and

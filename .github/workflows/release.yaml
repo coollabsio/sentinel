@@ -56,10 +56,8 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # The image, host, and Flux steps are targets of one Dockerfile and share
-      # its build stage and Go build cache, so the host step reuses the
-      # sentinel binary of the first step and the Flux step compiles only
-      # cmd/flux. They stay in one job for this reason, and they must get the
-      # same build args.
+      # its builder stage, so only the first step compiles. They stay in one
+      # job for this reason, and they must get the same build args.
       - name: Build and Push Image (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:

@@ -1,0 +1,22 @@
+# Throwaway oracle: runs the Rust `traffic` crate on fixed inputs and writes
+# the golden files the Go tests in internal/traffic compare against.
+# Regenerate: internal/traffic/testdata/rustoracle/gen.sh (needs the Rust tree).
+[package]
+name = "traffic-oracle"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+traffic = { path = "../../../../crates/traffic" }
+store = { path = "../../../../crates/store" }
+config = { path = "../../../../crates/config" }
+woothee = "0.13"
+postcard = { version = "1.1", features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] } # raw_value: axum enables it in the shipped binary, and it changes serde_json::Value parsing
+hyperloglogplus = "0.4"
+siphasher = "1"
+tdigests = "1"

@@ -221,15 +221,15 @@ func readGz(t *testing.T, path string) []byte {
 
 // TestPipelineMatchesRustOracle runs testdata/pipeline_input.jsonl.gz through
 // parse, enrich, aggregate, store and both compaction steps, and compares
-// every step with the Rust crate's output (docs/go-port/oracles.md):
+// every step with the Rust crate's output (rustoracle/src/bin/pipeline.rs):
 // enrich results, rollup rows with their sketch bytes (HLL tmpset sorted),
 // quantile bits and unique counts, the stored tiers after each compaction,
 // and IPValueAllowed.
 //
 // The capped cases use testdata/pipeline_capped_input.jsonl.gz, where every
 // top-N group has a distinct count, so the Rust cap is deterministic; they
-// cover the window cap. The recap case covers the soft cap evicting a key
-// that comes back, and the 1m -> 1h re-cap to 200.
+// cover the window cap. The recap case (see gen_pipeline_input.py) covers the
+// soft cap evicting a key that comes back, and the 1m -> 1h re-cap to 200.
 func TestPipelineMatchesRustOracle(t *testing.T) {
 	cases := []struct {
 		name, input, golden string

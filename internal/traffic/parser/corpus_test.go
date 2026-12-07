@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// goldenEvent mirrors the JSON the Rust oracle (docs/go-port/oracles.md)
-// wrote for a RequestEvent.
+// goldenEvent mirrors the JSON the Rust oracle (testdata/rustoracle, bin
+// parse) writes for a RequestEvent.
 type goldenEvent struct {
 	TsMs           int64   `json:"ts_ms"`
 	App            string  `json:"app"`
@@ -75,7 +75,8 @@ func gunzip(t *testing.T, path string) []byte {
 
 // TestRustCorpusParity runs every corpus line through Detect and ParseLine
 // and compares with what the Rust parser produced for the same bytes.
-// docs/go-port/oracles.md says how to regenerate both files.
+// Regenerate the corpus with testdata/gen_corpus.py and the Rust results
+// with internal/traffic/testdata/rustoracle/gen.sh.
 func TestRustCorpusParity(t *testing.T) {
 	lines := bytes.Split(gunzip(t, "testdata/corpus.txt.gz"), []byte("\n"))
 	lines = lines[:len(lines)-1]

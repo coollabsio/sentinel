@@ -99,8 +99,8 @@ func TestDatabaseRestoreLeftoversAreDeletedAtStart(t *testing.T) {
 	}
 }
 
-// The scripts match testdata/scripts.golden, which the Rust oracle printed
-// with the Rust constants (docs/go-port/oracles.md).
+// The scripts match testdata/scripts.golden, which
+// testdata/scripts_oracle.sh prints with the Rust constants.
 func TestDatabaseScriptsMatchTheRustScripts(t *testing.T) {
 	golden, err := os.ReadFile("testdata/scripts.golden")
 	if err != nil {

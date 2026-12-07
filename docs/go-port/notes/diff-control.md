@@ -7,11 +7,8 @@ Rust baseline.
 
 ## Usage
 
-Put the Rust binaries in `/tmp/rust/sentinel` and `/tmp/rust/flux`. "Get a
-Rust baseline binary" in [`../oracles.md`](../oracles.md) says how to copy
-them from the `1.1.11` release images or build them from commit `a20f070`.
-
 ```bash
+cargo build --release -p sentinel -p flux --features sentinel/traffic
 go build -o /tmp/xe/ ./cmd/sentinel ./cmd/flux
 scripts/go-port/diff-control.sh
 ```
@@ -25,7 +22,7 @@ on top of `/etc`, `/var`, `/data`, `/run` and `/usr/local`. It needs
 | `--pairings LIST` | `sentinel+flux` pairs, comma separated. The first one is the baseline. Default: `rust+rust,go+go,go+rust,rust+go`. Use `rust+rust,rust+rust` to check that the script is deterministic. |
 | `--plant container.logs` | The fake `podman logs` prints one extra line in every pairing except the baseline. Use it to prove that the comparison fails. |
 | `--keep` | Keeps the workdir after a passing run. The workdir is always kept after a failure. |
-| `--rust-sentinel`, `--rust-flux`, `--go-sentinel`, `--go-flux` | Binary paths. Defaults: `/tmp/rust/*` and `/tmp/xe/*`. |
+| `--rust-sentinel`, `--rust-flux`, `--go-sentinel`, `--go-flux` | Binary paths. Defaults: `target/release/*` and `/tmp/xe/*`. |
 
 The script prints one row per step and one column per pairing. A cell shows
 `PASS` or `FAIL(kinds)`. After the table it prints the first difference of

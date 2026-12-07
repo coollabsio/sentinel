@@ -1,0 +1,40 @@
+[package]
+name = "control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+config = { path = "../config" }
+protocol = { path = "../protocol" }
+store = { path = "../store" }
+futures-util.workspace = true
+prost.workspace = true
+reqwest.workspace = true
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls-pemfile = "2.2"
+rustix = { version = "1.1", features = ["pty", "termios"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+time.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream = "0.1"
+tonic.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+x509-parser = "0.18.1"
+sysinfo.workspace = true
+instant-acme = { version = "0.8.5", default-features = false, features = ["ring", "hyper-rustls", "rcgen"] }
+
+[dev-dependencies]
+tempfile = "3"
+axum.workspace = true
+rcgen = "0.14.10"
+tokio.workspace = true
+tokio-stream = { version = "0.1", features = ["net"] }
+tonic-health = "0.14.6"

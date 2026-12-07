@@ -11,8 +11,7 @@ time, code sharing with Coolify Go services, other components move to Go.
 
 1. Every Rust test (about 850 `#[test]`/`#[tokio::test]`) has a Go test with the
    same behavior, or a row in `docs/go-port/skipped-tests.md` with a reason.
-   `scripts/go-port/test-parity.sh` checked this. It ran green at `a20f070`, the
-   last Rust commit, and was removed with the Rust code.
+   `scripts/go-port/test-parity.sh` checks this and exits non-zero on a gap.
 2. `go vet ./...` and `go test ./...` pass.
 3. The HTTP differential harness (`scripts/go-port/diff-http.sh`) shows the same
    JSON from the Rust and the Go binary for every route in `openapi.json`, on

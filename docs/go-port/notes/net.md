@@ -18,8 +18,7 @@ ported and none are skipped. Two more Rust names in these files
   membership and `wg show dump`. They include valid inputs and inputs with
   one odd value. A firewall or WireGuard render must match byte for byte,
   because a Rust Node stored its hash.
-- To regenerate the goldens, run these commands in `testdata/oracle` of a
-  checkout of commit `a20f070` (see `docs/go-port/oracles.md`).
+- To regenerate the goldens, run these commands in `testdata/oracle`.
 
   ```sh
   python3 gen_cases.py

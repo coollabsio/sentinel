@@ -19,8 +19,7 @@ An API for gathering Linux server / Docker Engine metrics.
 
 ### Prerequisites
 
-- Go 1.27 (for development). `go.mod` pins the `go1.27.4` toolchain, and the `go` command downloads it when your local Go is older
-- [just](https://just.systems) (optional, for the development recipes)
+- Rust 1.97 or higher (for development; pinned in `rust-toolchain.toml`)
 - Docker Engine, or Podman with its Docker-compatible socket (for container metrics)
 - Linux environment (production deployment)
 
@@ -40,23 +39,31 @@ docker run -d \
   ghcr.io/coollabsio/sentinel:latest
 ```
 
-#### From source
+#### Using Cargo
 
 ```bash
 # Clone the repository
 git clone https://github.com/coollabsio/sentinel.git
 cd sentinel
 
-# Run the application in development mode
-TOKEN=your-secret-token SENTINEL_DEVELOPMENT=true go run ./cmd/sentinel
+# Run the application
+TOKEN=your-secret-token cargo run
+```
 
-# Or use the just recipe: it also disables push and, unless DOCKER_HOST is set, uses the rootless Podman socket
+#### Using cargo-watch (Development with hot reload)
+
+```bash
+# Install cargo-watch if not already installed
+cargo install cargo-watch
+
+# Run with hot reload
+TOKEN=your-secret-token cargo watch -x run
+
+# Or use the just recipe: it disables push and watches only the source trees
 just dev
 ```
 
-There is no hot reload. Run the command again after an edit.
-
-In development mode (`SENTINEL_DEVELOPMENT=true`), the SQLite database is written to `./db/` instead of `/app/db/`. Set `DATA_DIR` to use a different directory.
+In development mode, the SQLite database is written to `./db/` instead of `/app/db/`. Set `DATA_DIR` to use a different directory.
 
 ## Configuration
 
@@ -99,7 +106,7 @@ Sentinel is configured using environment variables:
 
 #### Traffic Analytics Variables
 
-Inert unless `TRAFFIC_ENABLED=true`. See [Traffic Analytics](#traffic-analytics) below for the full feature description.
+Inert unless Sentinel is built with the `traffic` Cargo feature. See [Traffic Analytics](#traffic-analytics) below for the full feature description.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -120,7 +127,7 @@ Inert unless `TRAFFIC_ENABLED=true`. See [Traffic Analytics](#traffic-analytics)
 
 > **Note:** `TRAFFIC_RETENTION_1M_HOURS` is a backlog safety net, not a queryable window. Hourly compaction deletes per-minute rows as it folds them into the hourly tier, so the minute table normally holds only the last hour or two — this cap just bounds how far it can grow if compaction falls behind. Longer ranges are served from the hourly and daily tiers.
 
-In development mode (`SENTINEL_DEVELOPMENT` set to any value except `0` or `false`), `PUSH_ENDPOINT` defaults to `http://localhost:8000`.
+In development mode (`cargo run`/`cargo build` debug profile, or `SENTINEL_DEVELOPMENT=1`), `PUSH_ENDPOINT` defaults to `http://localhost:8000`.
 
 > **Storage collection & host paths.** Disk stats only cover filesystems Sentinel's container can see. **Named volumes** are sized by the Docker daemon (`/system/df?type=volume`), so they need no host mounts (volumes of drivers other than `local` count as `0`). Docker Engine API versions older than 1.52 (Docker 29) answer in a format that Sentinel cannot read, so on those daemons volumes count as `0` and Sentinel does not call `/system/df`. **Bind mounts** count as `0` unless you mount their host paths (read-only is fine) and point `HOST_MOUNT_PREFIX` at them (e.g. `/host`); a missing path then logs one warning. Large trees (`/`, `/var`, home dirs) are walked every cycle and can be slow; the walk is capped, or set `STORAGE_VOLUMES_ENABLED=false` to skip all volume sizing.
 
@@ -169,7 +176,7 @@ Other:
 
 - `GET /api/push-status` - State of the last push to Coolify
 - `GET /api/stats` - Database statistics (only when `DEBUG=true`)
-- `GET /api/traffic/...`, `/api/app/{uuid}/traffic/...`, `/api/resource/{uuid}/traffic/...` - Traffic analytics (only when `TRAFFIC_ENABLED=true`; see [Traffic Analytics](#traffic-analytics))
+- `GET /api/traffic/...`, `/api/app/{uuid}/traffic/...`, `/api/resource/{uuid}/traffic/...` - Traffic analytics (only with the `traffic` feature; see [Traffic Analytics](#traffic-analytics))
 
 ### Authentication
 
@@ -186,7 +193,7 @@ For detailed API documentation including request/response examples, query parame
 
 ### OpenAPI Specification
 
-[openapi.json](./openapi.json) is edited by hand. A test fails in CI when its paths differ from the router's paths or its version differs from the release version. Open it in any OpenAPI tool (for example <https://editor.swagger.io>). See [API.md](./API.md) for how to check it after you change a route.
+[openapi.json](./openapi.json) is **generated from the route annotations in code**, and a test fails in CI when it drifts. Open it in any OpenAPI tool (for example <https://editor.swagger.io>). See [API.md](./API.md) for how to regenerate it.
 
 ## Traffic Analytics
 
@@ -194,7 +201,7 @@ Sentinel can optionally compute Cloudflare-style web analytics (requests, bandwi
 
 Only per-minute aggregate rollups are stored, never raw request rows, so storage doesn't grow with traffic. Rollups compact minute → hourly → daily with per-tier retention. Coolify pulls the aggregates the same way it does CPU/memory metrics; see the *Traffic Analytics* tag in [openapi.json](./openapi.json) for the query endpoints.
 
-The feature is opt-in at runtime (`TRAFFIC_ENABLED=true`). Every build includes the traffic code, so a binary you build yourself needs no extra flag.
+The feature is opt-in at runtime (`TRAFFIC_ENABLED=true`) and gated at compile time by the `traffic` Cargo feature. The published Docker images already build with `--features traffic`; if you build Sentinel yourself, pass `cargo build --features traffic` or the traffic endpoints will 404.
 
 ### Coolify integration
 
@@ -208,15 +215,15 @@ Sentinel follows a service-oriented architecture with these components:
 
 ### Core Services
 
-1. **API Server** (`internal/api/`) - `net/http` server exposing metrics endpoints
-2. **Collector Service** (`internal/collector/`) - Periodically collects host, container, and storage metrics
-3. **Push Service** (`internal/push/`) - Sends container states and metrics to Coolify
-4. **Database Layer** (`internal/store/`) - SQLite storage (`modernc.org/sqlite`, pure Go) with automatic cleanup
-5. **Docker Client** (`internal/docker/`) - Docker Engine client (`github.com/moby/moby/client`) with cgroup v1/v2 fallback
-6. **Configuration** (`internal/config/`) - Environment-variable configuration and validation
-7. **Traffic Analytics** (`internal/traffic/`) - Optional access-log tailer and rollup engine (`TRAFFIC_ENABLED`)
+1. **API Server** (`crates/api/`) - Axum-based HTTP server exposing metrics endpoints
+2. **Collector Service** (`crates/collector/`) - Periodically collects host, container, and storage metrics
+3. **Push Service** (`crates/push/`) - Sends container states and metrics to Coolify
+4. **Database Layer** (`crates/store/`) - SQLite storage (rusqlite, bundled) with automatic cleanup
+5. **Docker Client** (`crates/docker/`) - bollard-based Docker Engine client with cgroup v1/v2 fallback
+6. **Configuration** (`crates/config/`) - Environment-variable configuration and validation
+7. **Traffic Analytics** (`crates/traffic/`) - Optional access-log tailer and rollup engine (`traffic` feature)
 
-`cmd/sentinel/main.go` starts all services as goroutines that share one context. A shutdown signal cancels the context and gives the services a 5-second window to stop. If one service fails (for example, the port is already in use), the process exits with a non-zero code.
+`src/main.rs` starts all services on one Tokio `JoinSet`. A shutdown signal gives the services a 5-second window to stop. If one service fails (for example, the port is already in use), the process exits with a non-zero code.
 
 ### Data Flow
 
@@ -235,25 +242,21 @@ Proxy access log ──> Traffic Analytics ──> SQLite rollups ──> API Se
 
 ```
 sentinel/
-├── cmd/
-│   ├── sentinel/      # Application entry point (main.go)
-│   ├── flux/          # Flux connection broker
-│   └── sentinel-bench/ # HTTP load and latency benchmark harness
-├── internal/
-│   ├── api/          # HTTP API and routes (net/http)
+├── src/               # Application entry point (main.rs)
+├── crates/
+│   ├── api/          # HTTP API and routes (axum)
 │   ├── collector/    # Metrics collection service
 │   ├── push/         # Push service
-│   ├── store/        # Database layer (modernc.org/sqlite)
+│   ├── store/        # Database layer (rusqlite)
 │   ├── config/       # Configuration management
-│   ├── docker/       # Docker Engine client
-│   ├── traffic/      # Traffic analytics (TRAFFIC_ENABLED)
-│   ├── control/      # gRPC control agent
-│   └── ...           # logarchive, protocol, flux, serdejson, version
-├── proto/             # Control protocol definition (control.proto)
+│   ├── docker/       # Docker Engine client (bollard)
+│   ├── traffic/      # Traffic analytics (feature-gated)
+│   └── sentinel-bench/ # HTTP load and latency benchmark harness
+├── tests/             # Integration tests (startup, parity)
 ├── scripts/           # Coolify development helpers (coolify-dev.sh)
 ├── docs/              # Design specs and benchmark results
-├── go.mod             # Module definition and Go toolchain
-├── justfile           # Development recipes (dev, test, check, openapi)
+├── Cargo.toml         # Workspace manifest
+├── justfile           # Development recipes (dev, openapi)
 ├── Dockerfile         # Docker build configuration
 ├── API.md             # API documentation
 ├── BENCHMARK.md       # How to benchmark Sentinel
@@ -263,26 +266,24 @@ sentinel/
 ### Building
 
 ```bash
-# Build the binary
-go build ./cmd/sentinel
+# Build binary (add --features traffic for traffic analytics)
+cargo build --release
 
-# Check openapi.json after you edit a route and the spec
+# Regenerate openapi.json after you change a route
 just openapi
 
 # Build Docker image
 docker build -t sentinel .
 
-# Run tests (with the race detector, which needs cgo)
-just test
+# Run tests
+cargo test --workspace
 
 # Format code
-gofmt -w .
+cargo fmt --all
 
-# Run the CI checks: gofmt, go vet, staticcheck, tests, govulncheck
-just check
+# Run linter
+cargo clippy --workspace --all-targets -- -D warnings
 ```
-
-The Dockerfile builds static binaries with `CGO_ENABLED=0`.
 
 ### Test with Coolify development
 
@@ -319,13 +320,11 @@ This starts a temporary candidate container using the development server's exist
 
 Key dependencies used in the project:
 
-- **net/http** (standard library): HTTP server and push client
-- **github.com/moby/moby/client**: Docker Engine API client
-- **modernc.org/sqlite**: SQLite database driver, pure Go
-- **google.golang.org/grpc**: Control protocol
-- **log/slog** (standard library): Logging
-
-Host metrics come from `/proc`, read directly.
+- **axum**: HTTP web framework
+- **bollard**: Docker API client
+- **sysinfo**: System metrics collection
+- **rusqlite** (bundled): SQLite database driver
+- **tokio**: Async runtime and concurrent service management
 
 ## Deployment
 

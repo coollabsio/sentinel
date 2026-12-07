@@ -44,7 +44,7 @@ func TestDeltaIgnoresNewRemovedAndResetInterfaces(t *testing.T) {
 
 // The *.golden files are the output of the Rust collector::HostSampler (sysinfo
 // 0.39.6) on the same fixtures, bind-mounted over /proc; see
-// docs/go-port/oracles.md. Floats are compared as bits.
+// testdata/sysinfo/oracle. Floats are compared as bits.
 
 func readFixture(t *testing.T, name string) string {
 	t.Helper()

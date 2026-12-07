@@ -1,0 +1,80 @@
+// Oracle probe: drives the real Rust collector::HostSampler / sample_disks.
+// Fake /proc files are bind-mounted by the driver; this writes fixtures into
+// the bind sources in place.
+use std::{env, fs, thread, time::Duration};
+
+fn put(dst: &str, src: &str) {
+    fs::write(dst, fs::read(src).unwrap()).unwrap();
+}
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    match args[1].as_str() {
+        "cpu" => {
+            // cpu <fake-stat> <fixture>...
+            let fake = &args[2];
+            put(fake, &args[3]);
+            let mut s = collector::HostSampler::new();
+            println!("cpu {:016x}", s.sample_cpu().to_bits());
+            for f in &args[4..] {
+                put(fake, f);
+                thread::sleep(Duration::from_millis(250));
+                println!("cpu {:016x}", s.sample_cpu().to_bits());
+            }
+        }
+        "mem" => {
+            // mem <fake-meminfo> <fixture>...  (one sampler across fixtures)
+            let fake = &args[2];
+            put(fake, &args[3]);
+            let mut s = collector::HostSampler::new();
+            for f in &args[3..] {
+                put(fake, f);
+                let m = s.sample_memory();
+                let h = s.sample_host_status(0);
+                println!(
+                    "mem {} {} {} {:016x} {} swap {} {} {} {:016x}",
+                    m.total, m.available, m.used, m.used_percent.to_bits(), m.free,
+                    h.swap_total, h.swap_used, h.swap_free, h.swap_used_percent.to_bits()
+                );
+            }
+        }
+        "load" => {
+            let fake = &args[2];
+            let s = collector::HostSampler::new();
+            for f in &args[3..] {
+                put(fake, f);
+                let (a, b, c) = s.sample_load();
+                println!("load {:016x} {:016x} {:016x}", a.to_bits(), b.to_bits(), c.to_bits());
+            }
+        }
+        "uptime" => {
+            let fake = &args[2];
+            let mut s = collector::HostSampler::new();
+            for f in &args[3..] {
+                put(fake, f);
+                println!("uptime {}", s.sample_host_status(0).uptime_seconds);
+            }
+        }
+        "live" => {
+            let mut s = collector::HostSampler::new();
+            let m = s.sample_memory();
+            let h = s.sample_host_status(0);
+            println!("memtotal {}", m.total);
+            println!("swaptotal {}", h.swap_total);
+            for d in collector::storage::sample_disks() {
+                println!("disk {} {} {}", d.mount, d.total, d.used_percent >= 0.0);
+            }
+            let disks = sysinfo::Disks::new_with_refreshed_list();
+            for d in disks.list() {
+                println!(
+                    "rawdisk {} {} {} {}",
+                    d.mount_point().display(),
+                    d.file_system().to_string_lossy(),
+                    d.total_space(),
+                    d.available_space()
+                );
+            }
+        }
+        _ => panic!("mode"),
+    }
+}

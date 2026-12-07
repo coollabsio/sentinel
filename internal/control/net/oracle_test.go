@@ -16,7 +16,7 @@ import (
 // TestRenderingMatchesTheRustOracle runs testdata/cases.json through the Go
 // renders and parsers and compares each outcome with
 // testdata/oracle-results.json, which the Rust functions produced
-// (docs/go-port/oracles.md). A firewall or WireGuard render must match byte for
+// (testdata/oracle). A firewall or WireGuard render must match byte for
 // byte: its hash is compared with the hash a Rust Sentinel stored.
 func TestRenderingMatchesTheRustOracle(t *testing.T) {
 	var cases []struct {

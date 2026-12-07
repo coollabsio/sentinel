@@ -8,8 +8,6 @@
 compaction passes), copies it for every binary, starts each binary on its own
 port, sends every case in `cases()` to both, and compares status, content type
 and body. Usage and the exemption list are in docs/go-port/notes/diff-http.md.
-To get a Rust binary as a baseline, see "Get a Rust baseline binary" in
-docs/go-port/oracles.md.
 
 `harvest` regenerates diff-http-traffic-sample.json: real traffic sketch blobs
 (HyperLogLog, t-digest) written by the Rust traffic pipeline from a synthetic

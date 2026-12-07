@@ -7,8 +7,7 @@ skipped.
 ## Evidence
 
 - `testdata/scripts.golden` is printed by the Rust script constants
-  (`testdata/scripts_oracle.sh` at commit `a20f070`, needs rustc; see
-  `docs/go-port/oracles.md`). `TestDatabaseScriptsMatchTheRustScripts`
+  (`testdata/scripts_oracle.sh`, needs rustc). `TestDatabaseScriptsMatchTheRustScripts`
   compares all 42 engine/mode/database scripts and arguments byte for byte.
 - `TestFirewallCommandsMatchRust` logs the nft argument vectors of a fake `nft`.
 - `TestBacksUpAVolumeToS3AndRestoresItIntoAnotherVolume` runs real tar and

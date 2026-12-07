@@ -4,9 +4,7 @@
 Runs real sentinel and flux binaries in four pairings (Rust+Rust baseline,
 Go+Go, Go sentinel+Rust flux, Rust sentinel+Go flux), drives the same
 commands through flux's internal API, and compares each pairing to the
-baseline. See docs/go-port/notes/diff-control.md. The Rust binaries come from
-the last Rust release image or commit a20f070; see "Get a Rust baseline
-binary" in docs/go-port/oracles.md.
+baseline. See docs/go-port/notes/diff-control.md.
 
 Modes:
   run [options]                          the harness (diff-control.sh)
@@ -34,6 +32,8 @@ import threading
 import time
 import uuid
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
 SERVER_ID = "srv-diff-1"
 INTERNAL_TOKEN = "diff-control-internal-token"
 SENTINEL_TOKEN = "diff-control-sentinel-token"
@@ -1118,8 +1118,8 @@ def compare(baseline, other):
 def main_run(argv):
     import argparse
     parser = argparse.ArgumentParser(prog="diff-control.sh")
-    parser.add_argument("--rust-sentinel", default="/tmp/rust/sentinel")
-    parser.add_argument("--rust-flux", default="/tmp/rust/flux")
+    parser.add_argument("--rust-sentinel", default=os.path.join(REPO, "target/release/sentinel"))
+    parser.add_argument("--rust-flux", default=os.path.join(REPO, "target/release/flux"))
     parser.add_argument("--go-sentinel", default="/tmp/xe/sentinel")
     parser.add_argument("--go-flux", default="/tmp/xe/flux")
     parser.add_argument("--pairings", default="rust+rust,go+go,go+rust,rust+go",
@@ -1134,8 +1134,8 @@ def main_run(argv):
     bins = {"rust": (args.rust_sentinel, args.rust_flux), "go": (args.go_sentinel, args.go_flux)}
     for path in [p for pair in bins.values() for p in pair]:
         if not os.access(path, os.X_OK):
-            sys.exit("missing binary %s\n  Rust: see \"Get a Rust baseline binary\" in docs/go-port/oracles.md"
-                     "\n  Go: go build -o /tmp/xe/ ./cmd/sentinel ./cmd/flux" % path)
+            sys.exit("missing binary %s\n  cargo build --release -p sentinel -p flux "
+                     "--features sentinel/traffic\n  go build -o /tmp/xe/ ./cmd/sentinel ./cmd/flux" % path)
     pairings = args.pairings.split(",")
     if len(set(pairings)) != len(pairings):  # a self-comparison: rust+rust,rust+rust
         pairings = ["%s#%d" % (p, i) if pairings.count(p) > 1 else p for i, p in enumerate(pairings)]

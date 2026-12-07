@@ -1,0 +1,96 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.1.11"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+axum = "0.8.9"
+bollard = "0.21"
+clap = { version = "4.6.6", features = ["derive"] }
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.39.6"
+thiserror = "2"
+url = "2"
+tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "signal", "time", "sync", "process", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+futures-util = "0.3"
+prost = "0.14.4"
+tonic = { version = "0.14.6", features = ["tls-ring", "tls-native-roots"] }
+tonic-prost = "0.14.6"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+# Traffic analytics subsystem (feature-gated). Versions verified 2026-08 against
+# crates.io; all build on rust 1.97 / edition 2024. See
+# docs/superpowers/specs/2026-08-09-traffic-analytics-design.md §8.
+maxminddb = { version = "0.32", features = ["mmap"] }
+arc-swap = "1.9"
+foldhash = "0.2"
+postcard = { version = "1.1", features = ["use-std"] }
+flate2 = "1.1"
+tar = "0.4"
+woothee = "0.13"
+lru = "0.18"
+tdigests = "1"
+hyperloglogplus = "0.4"
+siphasher = "1"
+traffic = { path = "crates/traffic" }
+# OpenAPI: the spec is generated from route annotations (utoipa-axum) and
+# committed as openapi.json; a test fails when it drifts from the code.
+utoipa = "5.5"
+utoipa-axum = "0.2"
+
+[package]
+name = "sentinel"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+api = { path = "crates/api" }
+collector = { path = "crates/collector" }
+config = { path = "crates/config" }
+control = { path = "crates/control" }
+docker = { path = "crates/docker" }
+logarchive = { path = "crates/logarchive" }
+push = { path = "crates/push" }
+store = { path = "crates/store" }
+reqwest.workspace = true
+traffic = { workspace = true, optional = true }
+axum.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+dotenvy = "0.15"
+
+[dev-dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[features]
+default = []
+# `api/traffic` is what mounts the query endpoints; without it the binary
+# would collect traffic data it never exposed.
+traffic = ["dep:traffic", "api/traffic"]
+
+# `panic` is deliberately left at its default (`unwind`), not set to "abort":
+# a collection cycle failure, a single container's stats call failing, or a
+# panicking task must never take down the whole agent. The collector's and
+# retention's "task panicked" log branches, and StoreError::Poisoned, exist
+# specifically to handle a panic inside a spawned task without crashing the
+# process — `panic = "abort"` would convert any panic anywhere into an
+# immediate process abort and make those branches unreachable dead code.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+opt-level = 3

@@ -4,9 +4,6 @@
 //	go run ./internal/traffic/woothee/testdata/gendataset \
 //	  ~/.cargo/registry/src/index.crates.io-*/woothee-0.13.0/src/dataset.rs \
 //	  > internal/traffic/woothee/dataset.go
-//
-// Without a Cargo cache, extract the crate from
-// https://crates.io/api/v1/crates/woothee/0.13.0/download and pass that path.
 package main
 
 import (

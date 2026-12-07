@@ -6,13 +6,10 @@ It covers item 3 of the definition of done in `PLAN.md`.
 
 ## Usage
 
-"Get a Rust baseline binary" in [`../oracles.md`](../oracles.md) says how
-to get `./sentinel-rust` from the `1.1.11` release image or commit `a20f070`.
-
 ```bash
-go build -o sentinel-go ./cmd/sentinel
-scripts/go-port/diff-http.sh ./sentinel-rust ./sentinel-go
-scripts/go-port/diff-http.sh ./sentinel-go ./sentinel-rust   # binA also seeds the DB, so run both orders
+cargo build --release -p sentinel --features traffic
+scripts/go-port/diff-http.sh target/release/sentinel ./sentinel-go
+scripts/go-port/diff-http.sh ./sentinel-go target/release/sentinel   # binA also seeds the DB, so run both orders
 ```
 
 Options (after the two binaries):

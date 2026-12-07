@@ -13,7 +13,7 @@ import (
 )
 
 // The files in testdata/rust were written by the Rust ingress for the same
-// inputs (see docs/go-port/oracles.md). The Go port must produce the same
+// inputs (see testdata/rust/README.md). The Go port must produce the same
 // bytes and read what Rust wrote.
 
 func golden(t *testing.T, name string) string {

@@ -1,132 +1,100 @@
 # AGENTS.md
 
-This file guides AI coding agents that work on code in this repository.
+This file provides guidance to AI coding agents when working with code in this repository.
 
-## Project overview
+## Project Overview
+Sentinel is an API for gathering Linux server and Docker Engine metrics, built for integration with Coolify.io. It's a Rust-based service that collects system metrics (CPU, memory) and Docker container stats, storing them in SQLite and pushing them to a configured endpoint.
 
-Sentinel is an API that gathers Linux server and Docker Engine metrics for Coolify.io. It is a Go service. It collects system metrics (CPU, memory, disk, network, load) and Docker container stats, stores them in SQLite, and pushes them to a configured endpoint.
+## Development Commands
 
-## Development commands
-
-### Build and run
-
+### Building and Running
 ```bash
-just dev                  # go run ./cmd/sentinel with a dev TOKEN, push off
-go build ./cmd/sentinel   # build
-just test                 # go test -race ./...
-just check                # the CI checks: gofmt, vet, staticcheck, tests, govulncheck
+cargo install cargo-watch
+TOKEN=your-secret-token cargo watch -x run     # hot reload (replaces air)
+cargo build --release  # build
+cargo test --workspace # test
 docker build -t sentinel .
 ```
 
-`just dev` sets `SENTINEL_DEVELOPMENT=true`, so `PUSH_ENDPOINT` defaults to `http://localhost:8000`. It has no hot reload. Rerun it after an edit.
-
-The shipped binaries are static: the Dockerfile builds with `CGO_ENABLED=0`. Do not add a dependency that needs cgo. SQLite is `modernc.org/sqlite`, a pure Go driver. `go test -race` needs cgo, which the CI runner has.
-
 ## Architecture
 
-### Core services
+### Core Services Structure
+The application follows a service-oriented architecture with these main components:
 
-Each Rust crate became one Go package. Packages under `internal/` cannot be imported from outside this module.
+1. **API Server** (`crates/api/`) - Axum-based HTTP server exposing metrics endpoints
+   - Routes handle CPU, memory, and container metrics
+   - Debug routes available when DEBUG=true
+   - `openapi.json` is generated from `#[utoipa::path]` route annotations (utoipa-axum
+     `OpenApiRouter`) and is not served at runtime. Never hand-edit it — annotate the
+     route, then run `just openapi` (or `cargo run -p api --features traffic --example openapi`).
+     The test `openapi_json_is_up_to_date` fails in CI when the file drifts.
 
-1. **API server** (`internal/api/`). A `net/http` server that exposes the metrics endpoints.
-   - Its own router (`internal/api/router.go`) serves CPU, memory, disk, network, load, container and traffic routes. It replaces `ServeMux` because `ServeMux` redirects, decodes paths and writes 405 bodies differently from the Rust server.
-   - The `/api/stats` debug route is served when `DEBUG=true`.
-   - `openapi.json` is a frozen contract, edited by hand and not served at runtime. When you add or change a route, edit `openapi.json` in the same change. `TestOpenapiJsonIsUpToDate` in `internal/api` fails when the router paths and the `openapi.json` paths differ, or when `info.version` differs from `version.Package`. Run `just openapi` to run that check alone.
+2. **Collector Service** (`crates/collector/`) - Background service that periodically collects system and Docker metrics
+   - Runs on configurable interval (COLLECTOR_REFRESH_RATE_SECONDS)
+   - Stores metrics in SQLite database with retention policy
 
-2. **Collector service** (`internal/collector/`). A background service that collects system and Docker metrics on an interval.
-   - It reads `/proc` directly. The formulas copy the Rust `sysinfo` crate, so stored values do not change across the upgrade.
-   - It runs every `COLLECTOR_REFRESH_RATE_SECONDS`.
-   - It stores metrics in SQLite and applies the retention period.
+3. **Push Service** (`crates/push/`) - Sends collected metrics to external endpoint
+   - Pushes container states to configured PUSH_ENDPOINT
+   - Runs on interval defined by PUSH_INTERVAL_SECONDS
 
-3. **Push service** (`internal/push/`). Sends collected metrics to an external endpoint.
-   - It pushes container states to `PUSH_ENDPOINT` every `PUSH_INTERVAL_SECONDS`.
-   - The payload bytes match the Rust payload (sorted keys, `3.0` float format, from `internal/serdejson`).
+4. **Database Layer** (`crates/store/`) - SQLite storage for metrics (rusqlite, bundled)
+   - Automatic cleanup based on COLLECTOR_RETENTION_PERIOD_DAYS
+   - Stores CPU, memory, and container metrics in separate tables
 
-4. **Database layer** (`internal/store/`). SQLite storage for metrics.
-   - It deletes old rows after `COLLECTOR_RETENTION_PERIOD_DAYS`.
-   - CPU, memory and container metrics live in separate tables. The schema and the data files are the ones the Rust build wrote. Never change the meaning of a stored column.
+5. **Docker Client** (`crates/docker/`) - bollard-based Docker Engine client with cgroup v1/v2 fallback
 
-5. **Docker client** (`internal/docker/`). A `github.com/moby/moby/client` Engine client with a cgroup v1 and v2 fallback.
+6. **Configuration** (`crates/config/`) - environment-variable driven configuration and validation
 
-6. **Configuration** (`internal/config/`). Reads and validates the environment variables.
+### Service Initialization Flow
+`src/main.rs` orchestrates service startup:
+1. Loads configuration from environment variables
+2. Initializes SQLite database
+3. Starts concurrent services on a `tokio::task::JoinSet`:
+   - API server
+   - Push service
+   - Collector service (if enabled)
+   - Database cleanup routine
+4. A `tokio::sync::watch::Receiver<bool>` broadcasts shutdown to every task, signal handling triggers a 5-second graceful shutdown window
+5. Any task failure (e.g. a bind failure) propagates out and exits the process non-zero
 
-The other packages:
+### Key Dependencies
+- **axum**: HTTP web framework
+- **bollard**: Docker API client for container metrics
+- **sysinfo**: System metrics collection (CPU, memory)
+- **rusqlite** (bundled): SQLite database driver
+- **tokio**: Async runtime and concurrent service management
 
-- `internal/traffic/`: the traffic subsystem. It is always compiled and gated at runtime by `TRAFFIC_ENABLED`.
-- `internal/logarchive/`: the container log archive.
-- `internal/control/`: the gRPC control agent, with one subpackage per feature (`net`, `ingress`, `workload`, `transfer`, `images` and others).
-- `internal/protocol/`: the generated `controlv1` gRPC code and the protocol constants. Regenerate it with `scripts/go-port/gen-proto.sh`. Do not edit the generated files.
-- `internal/flux/` and `cmd/flux/`: the Flux connection broker, shipped as the `coollabsio/flux` image.
-- `internal/serdejson/`: JSON encoding that matches the byte output of Rust serde.
-- `internal/version/`: the release version and the build version.
-
-### Service startup flow
-
-`cmd/sentinel/main.go` starts the service:
-
-1. It loads the configuration from the environment variables.
-2. It opens the SQLite database.
-3. It starts these services as concurrent goroutines:
-   - the API server
-   - the push service
-   - the collector service, if it is enabled
-   - the database cleanup routine
-4. A shared context is cancelled on shutdown. A signal starts a 5-second graceful shutdown window.
-5. When a service fails, for example on a bind failure, the process exits with a non-zero status.
-
-### Key dependencies
-
-- `net/http`: the HTTP server and the push client.
-- `github.com/moby/moby/client`: the Docker Engine API client.
-- `modernc.org/sqlite`: the SQLite driver, pure Go.
-- `google.golang.org/grpc`: the control protocol.
-- `log/slog`: logging.
-
-## Environment configuration
+## Environment Configuration
 
 Required environment variables:
-
-- `TOKEN`: the authentication token.
-- `PUSH_ENDPOINT`: the URL that receives the metrics. Required in production.
+- `TOKEN`: Authentication token (required)
+- `PUSH_ENDPOINT`: URL to push metrics to (required in production)
 
 Optional configuration:
+- `DEBUG`: Enable debug mode and routes
+- `PUSH_INTERVAL_SECONDS`: Interval for pushing metrics (default varies)
+- `COLLECTOR_ENABLED`: Enable/disable metrics collection
+- `COLLECTOR_REFRESH_RATE_SECONDS`: Metrics collection interval
+- `COLLECTOR_RETENTION_PERIOD_DAYS`: How long to keep metrics in database
 
-- `DEBUG`: turns on debug mode and the debug routes.
-- `SENTINEL_DEVELOPMENT`: turns on development mode, in which `PUSH_ENDPOINT` defaults to `http://localhost:8000`.
-- `PUSH_INTERVAL_SECONDS`: the push interval. The default is 60.
-- `COLLECTOR_ENABLED`: turns metrics collection on or off.
-- `COLLECTOR_REFRESH_RATE_SECONDS`: the collection interval.
-- `COLLECTOR_RETENTION_PERIOD_DAYS`: how many days the database keeps metrics.
+## Docker Integration
+The application connects to Docker daemon via Unix socket to collect container statistics. It uses a custom HTTP client with connection pooling for efficient Docker API communication.
 
-## Docker integration
+## Release Process
 
-Sentinel connects to the Docker daemon through the Unix socket to collect container statistics.
-
-One `Dockerfile` builds every image. The build stage runs on the build platform and cross-compiles with `GOOS` and `GOARCH`, so a multi-arch build does not compile under QEMU.
-
-| Target | Image | Base |
-|---|---|---|
-| default (last stage) | `coollabsio/sentinel` | alpine |
-| `host` | `coollabsio/sentinel-host` | scratch |
-| `flux` | `coollabsio/flux` | alpine |
-
-The `VERSION` build argument sets `internal/version.Version` through `-ldflags -X`. An empty `VERSION` keeps `version.Package`.
-
-## Release process
-
-### Version location
-
-`internal/version/version.go` holds `const Package = "X.Y.Z"`. It is the one version you bump by hand. `openapi.json` `info.version` must equal it, and `TestOpenapiJsonIsUpToDate` fails until you edit both.
+### Version Locations
+`Cargo.toml` — `[workspace.package] version = "X.Y.Z"` is the ONLY manual bump
+location. `openapi.json` takes its version from `CARGO_PKG_VERSION`, so
+regenerate it after the bump (CI fails until you do).
 
 ### Steps
-
-1. **Bump the version.** Edit `Package` in `internal/version/version.go` and `info.version` in `openapi.json`. Then run `just test` and `docker build .`.
-2. **Commit and push to `next`.** This starts the `release-next.yaml` workflow.
-   - It builds multi-arch Docker images (amd64 and aarch64).
-   - It pushes them to Docker Hub and GHCR with the `next` tag.
-   - It sends a Discord notification to the dev channel.
-3. **Open a PR from `next` to `main` and merge it.**
-4. **Create a GitHub release** with the tag `vX.Y.Z`. This starts the `release.yaml` workflow.
-   - It builds multi-arch Docker images tagged with the version.
-   - It pushes them to Docker Hub (`coollabsio/sentinel`) and GHCR.
-   - It sends a Discord notification to the production channel.
+1. **Bump version** in `Cargo.toml`, run `just openapi`, then verify `cargo build --release --locked` passes
+2. **Commit & push to `next`** — triggers `release-next.yaml` workflow
+   - Builds multi-arch Docker images (amd64 + aarch64)
+   - Pushes to Docker Hub & GHCR with `next` tag
+   - Sends Discord notification (dev channel)
+3. **PR `next` → `main`** and merge
+4. **Create GitHub Release** with tag `vX.Y.Z` — triggers `release.yaml` workflow
+   - Builds multi-arch Docker images tagged with version
+   - Pushes to Docker Hub (`coollabsio/sentinel`) and GHCR
+   - Sends Discord notification (production channel)

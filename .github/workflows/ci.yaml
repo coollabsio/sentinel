@@ -17,37 +17,76 @@ jobs:
         with:
           persist-credentials: false
 
-      # Reads the `toolchain` directive of go.mod when present, else the `go`
-      # directive. go.mod is the one place that pins the CI Go version.
+      # dtolnay/rust-toolchain's docs are explicit: when passing an explicit
+      # `toolchain` input, the action ref must be @master, not @stable --
+      # @stable pulls in whatever is CURRENTLY stable at CI run time
+      # (drifting over time) rather than respecting the pinned toolchain
+      # input, defeating the whole point of pinning 1.97.1 here.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.1"
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      # The default-feature steps above do build the `traffic` *crate* (it is a
+      # workspace member), but `crates/api/src/routes/traffic.rs` and the whole
+      # traffic-wiring block in `src/main.rs` sit behind the `api`/binary
+      # `traffic` feature and never compile without these steps — while the
+      # published Docker image is built with the feature on. Without them a
+      # refactor can break what actually ships while CI stays green.
+      - name: Clippy (traffic feature)
+        run: cargo clippy --workspace --all-targets --features traffic -- -D warnings
+
+      - name: Test (traffic feature)
+        run: cargo test --workspace --features traffic
+
+      # No `cargo build --release` steps: clippy and test above already compile
+      # both feature sets, and the `docker` job below does the release build
+      # that ships. Two fat-LTO builds here only doubled the CI time.
+
+      # Prebuilt-binary install (not `cargo install`) so this doesn't compile
+      # cargo-audit from source on every run. Checks Cargo.lock against the
+      # RustSec Advisory Database; fails the job on any known vulnerability.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Audit
+        run: cargo audit
+
+  # Go port (docs/go-port/PLAN.md). Runs beside the Rust job until the swap.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - name: Format
-        run: |
-          unformatted="$(gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            echo "gofmt needed on:" >&2
-            echo "$unformatted" >&2
-            exit 1
-          fi
-
       - name: Vet
         run: go vet ./...
 
-      # Checks are set in staticcheck.conf at the repository root.
-      - name: Staticcheck
-        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-
-      # The race detector needs cgo; the shipped binaries do not (Dockerfile
-      # builds with CGO_ENABLED=0).
       - name: Test
-        run: go test -race ./...
+        run: go test ./...
 
-      # Fails the job on a known vulnerability that the code can reach, in a
-      # module from go.sum or in the standard library of the CI toolchain.
-      - name: Vulnerability check
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      # Remove continue-on-error at the swap (PLAN.md wave 5): every Rust test
+      # must then have a Go test or a row in docs/go-port/skipped-tests.md.
+      - name: Test parity
+        run: scripts/go-port/test-parity.sh
+        continue-on-error: true
 
   # Verifies the image still builds, on PRs only. On a push to main/next the
   # matching release workflow (release-main.yaml / release-next.yaml) rebuilds

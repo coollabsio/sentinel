@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Records the Rust binary's answer to each command line in cli.json.
 
-    python3 -I cmd/sentinel/testdata/gen-cli-golden.py ./sentinel-rust
-
-docs/go-port/oracles.md says how to get a Rust sentinel binary.
+    python3 -I cmd/sentinel/testdata/gen-cli-golden.py target/release/sentinel
 """
 import json
 import pathlib

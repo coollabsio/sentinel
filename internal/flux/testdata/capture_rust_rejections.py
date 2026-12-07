@@ -3,8 +3,6 @@
 
 Usage: capture_rust_rejections.py <path to the Rust flux binary>
 
-docs/go-port/oracles.md says how to get a Rust flux binary.
-
 Starts the binary without TLS on local ports, posts the body of every case in
 the fixture (add a case with any status and response) with the token "t",
 and writes the status and body that the Rust Flux answered.

@@ -17,8 +17,8 @@ import (
 	"testing"
 )
 
-// Goldens from the Rust oracle (docs/go-port/oracles.md), which ran
-// the Rust crate on the same inputs these tests build. HLL and TopN
+// Goldens from internal/traffic/testdata/rustoracle (bin "sketches"), which
+// runs the Rust crate on the same inputs these tests build. HLL and TopN
 // blobs are compared in canonical form: tmpset and map keys sorted, which is
 // how Go encodes them; Rust encodes them in hash order.
 

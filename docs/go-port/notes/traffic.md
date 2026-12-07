@@ -15,9 +15,8 @@ with none skipped and none missing. Rust has 196 test functions, because
 
 ## Checked against Rust
 
-The generators lived in `internal/traffic/testdata/rustoracle` and were removed
-with the Rust code. They are at commit `a20f070` (see `docs/go-port/oracles.md`):
-one cargo project with its own `[workspace]`, a copy of the crate's `Cargo.lock`, and
+The generators live in `internal/traffic/testdata/rustoracle`: one cargo
+project with its own `[workspace]`, a copy of the crate's `Cargo.lock`, and
 `gen.sh`. They link the real crate, and their goldens are committed, so the Go
 tests keep comparing against Rust without a Rust toolchain.
 

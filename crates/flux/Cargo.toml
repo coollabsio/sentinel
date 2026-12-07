@@ -1,0 +1,30 @@
+[package]
+name = "flux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+axum = { version = "0.8", features = ["ws"] }
+ed25519-dalek = "3.0"
+futures-util.workspace = true
+sentinel_protocol = { path = "../protocol", package = "protocol" }
+reqwest.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+rustls-pemfile = "2.2"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-stream = { version = "0.1", features = ["net", "sync"] }
+tonic.workspace = true
+tonic-health = "0.14.6"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid = { version = "1", features = ["v4"] }
+x509-parser = "0.18.1"
+
+[dev-dependencies]
+rcgen = "0.14.10"
