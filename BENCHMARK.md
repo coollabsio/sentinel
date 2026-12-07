@@ -6,14 +6,18 @@ This is a **specification**, not a one-off report. Record every run in a dated r
 
 Dated run reports live under `docs/benchmark-results/` (canonical run: the Go vs Rust suite).
 
-**Harness:** all HTTP load / latency / stress work uses the in-tree Rust tool:
+**Harness:** all HTTP load / latency / stress work uses the in-tree Go tool:
 
 ```bash
-cargo build -p sentinel-bench --release
-./target/release/sentinel-bench --help
+go build -o tmp/sentinel-bench ./cmd/sentinel-bench
+./tmp/sentinel-bench --help
 ```
 
-(`sentinel-bench` is a workspace member for **host use only**. The Docker image builds `-p sentinel` only and does not ship the harness.)
+(`go run ./cmd/sentinel-bench <command> …` works too, but a built binary keeps compile time out of the run. `tmp/` is git-ignored.)
+
+`sentinel-bench` is for **host use only**. The Docker image builds `sentinel` and `flux` only and does not ship the harness.
+
+Its latency / load / stress modes send requests on raw keep-alive HTTP/1.1 connections, one per worker, rather than through `net/http`'s client, which costs about twice as much per request and would cap c=1 throughput on cheap endpoints. Numbers stay comparable with the earlier Rust harness (`docs/benchmark-results/` up to 2026-10): on the same target it reports equal or slightly better client-side throughput, so a cheap endpoint at high request rates can read up to ~1.3x higher than with the Rust harness. Compare runs made with the same harness. The `storage` and `analytics` modes run the collector, store and traffic code linked into the harness in-process, so they measure the Go implementation; their timings are not comparable with Rust-harness runs, only their work counts are.
 
 ---
 
@@ -51,7 +55,7 @@ Always hold these constant between candidates:
 Every benchmark results document **must** open with a system-configuration section. Capture it with:
 
 ```bash
-./target/release/sentinel-bench sys
+./tmp/sentinel-bench sys
 ```
 
 (`latency` / `load` / `stress` / `suite` also print this banner automatically unless `--no-sysinfo` is passed.)
@@ -163,10 +167,10 @@ echo $(( (end_ns - start_ns) / 1000000 ))   # ms
 docker rm -f "$NAME" >/dev/null
 ```
 
-**Regression guard (unit):** `HostSampler::new` must stay fast (no full 200 ms CPU sleep on the critical path):
+**Regression guard (unit):** `collector.NewHostSampler` must stay fast (no full 200 ms CPU sleep on the critical path):
 
 ```bash
-cargo test -p collector host_sampler_new_is_fast -- --nocapture
+go test ./internal/collector -run TestHostSamplerNewIsFast -v
 ```
 
 ### 4.3 Memory
@@ -185,7 +189,7 @@ Primary comparison column: **process `VmRSS` idle** (most implementation-honest)
 ### 4.4 Sequential latency (`sentinel-bench latency`)
 
 ```bash
-./target/release/sentinel-bench latency \
+./tmp/sentinel-bench latency \
   --base http://127.0.0.1:18889 \
   --token "$TOKEN"
 ```
@@ -231,7 +235,7 @@ Report: ok, fail, avg, p50, p95, p99, min, max (ms).
 Fixed grid: each path × each concurrency for a timed window.
 
 ```bash
-./target/release/sentinel-bench load \
+./tmp/sentinel-bench load \
   --base http://127.0.0.1:18889 \
   --token "$TOKEN" \
   --duration 8 \
@@ -261,7 +265,7 @@ Stress answers: *“Under a nasty concurrent read mix, does the agent stay corre
 
 ```bash
 # Default mixed stress (recommended minimum for every release candidate)
-./target/release/sentinel-bench stress \
+./tmp/sentinel-bench stress \
   --base http://127.0.0.1:18889 \
   --token "$TOKEN" \
   --profile mixed \
@@ -271,13 +275,13 @@ Stress answers: *“Under a nasty concurrent read mix, does the agent stay corre
   --health-every-secs 2
 
 # Ramp: concurrency climbs 1 → peak over the window
-./target/release/sentinel-bench stress --base … --profile ramp --concurrency 256 --duration 45
+./tmp/sentinel-bench stress --base … --profile ramp --concurrency 256 --duration 45
 
 # Burst: 2s at peak, 2s nearly idle, repeat
-./target/release/sentinel-bench stress --base … --profile burst --concurrency 512 --duration 40
+./tmp/sentinel-bench stress --base … --profile burst --concurrency 512 --duration 40
 
 # Soak: same as mixed; use a longer duration intentionally
-./target/release/sentinel-bench stress --base … --profile soak --concurrency 128 --duration 300
+./tmp/sentinel-bench stress --base … --profile soak --concurrency 128 --duration 300
 ```
 
 | Flag | Default | Meaning |
@@ -305,7 +309,7 @@ Exit code **2** on stress failure (so CI can gate).
 ### 4.7 Full suite shortcut
 
 ```bash
-./target/release/sentinel-bench suite \
+./tmp/sentinel-bench suite \
   --base http://127.0.0.1:18889 \
   --token "$TOKEN" \
   --stress-profile mixed \
@@ -330,15 +334,15 @@ Runs **latency → load → stress** with the shared target.
 The HTTP modes cover the host storage **read** endpoints (`/api/disk/current`, `/api/disk/history`),
 but the storage feature's real cost is **collector-side** and has no HTTP surface: the recursive
 volume `du`-walk, `sysinfo` disk enumeration, and store batch writes/downsample. This mode measures
-those directly by driving the **real** production functions (`collector::storage::dir_size` /
-`sample_disks`, `store::insert_disk_batch` / `insert_container_disk_batch` / `downsample`).
+those directly by driving the **real** production functions (`collector.DirSize` /
+`collector.SampleDisks`, `Store.InsertDiskBatch` / `InsertContainerDiskBatch` / `Downsample`).
 
 ```bash
 # Default: modest synthetic tree + 100k-row store phases
-./target/release/sentinel-bench storage
+./tmp/sentinel-bench storage
 
 # Stress: ~78k-file / ~305 MiB tree + 1M-row store/downsample burst
-./target/release/sentinel-bench storage --stress
+./tmp/sentinel-bench storage --stress
 ```
 
 | Flag | Default | Meaning |
@@ -385,19 +389,19 @@ download. Live phase E polls
 
 ```bash
 # Reproducible in-process pipeline (downloads GeoIP once into the cache dir)
-./target/release/sentinel-bench analytics
+./tmp/sentinel-bench analytics
 
 # Offline / CF-only smoke (no GeoIP download)
-./target/release/sentinel-bench analytics --no-geoip --cf-header-pct 100 \
+./tmp/sentinel-bench analytics --no-geoip --cf-header-pct 100 \
   --events 10000 --apps 10 --paths 100 --minutes 60 --query-iterations 20
 
 # Strict GeoIP: fail if bootstrap cannot resolve countries on the non-CF half
-./target/release/sentinel-bench analytics --require-geoip --cf-header-pct 50
+./tmp/sentinel-bench analytics --require-geoip --cf-header-pct 50
 
 # Full pipeline plus live tailer/service/API verification. This must be the exact
 # host path or bind-mounted file that the target Sentinel is tailing.
 # Target should run with GEOIP_ENABLED=true (default) so attribution becomes non-null.
-./target/release/sentinel-bench analytics \
+./tmp/sentinel-bench analytics \
   --base http://127.0.0.1:18889 --token "$TOKEN" \
   --access-log /path/to/proxy/access.log \
   --require-geoip
@@ -437,8 +441,8 @@ probes `/api/health` every two seconds. It reports achieved log writes, query RP
 health failures, and the observed app request delta. It fails on excess errors/p99, any failed
 health probe, or missing ingested records.
 
-For live comparisons, start Sentinel with `TRAFFIC_ENABLED=true`, a build containing the `traffic`
-feature, `TRAFFIC_PROXY_TYPE=traefik`, and leave `GEOIP_ENABLED=true` (default) so the agent
+For live comparisons, start Sentinel with `TRAFFIC_ENABLED=true` (the Go build always includes
+the traffic pipeline; a Rust build needs the `traffic` feature), `TRAFFIC_PROXY_TYPE=traefik`, and leave `GEOIP_ENABLED=true` (default) so the agent
 downloads a country database. Use a disposable benchmark log: this command appends records and
 does not truncate them. Capture the target Sentinel's CPU, VmRSS/VmHWM, and database size
 immediately before and after phase E. The in-process phase measures the harness process and must
@@ -448,17 +452,17 @@ The suite keeps its historical behavior unless analytics is requested:
 
 ```bash
 # Add deterministic phases A-D
-./target/release/sentinel-bench suite --analytics --base … --token "$TOKEN"
+./tmp/sentinel-bench suite --analytics --base … --token "$TOKEN"
 
 # Add phases A-D and live phase E
-./target/release/sentinel-bench suite --analytics \
+./tmp/sentinel-bench suite --analytics \
   --analytics-access-log /path/to/proxy/access.log --base … --token "$TOKEN"
 ```
 
 For a longer soak or more aggressive burst, run the analytics command directly:
 
 ```bash
-./target/release/sentinel-bench analytics --access-log /path/to/access.log \
+./tmp/sentinel-bench analytics --access-log /path/to/access.log \
   --stress-profile soak --stress-duration 300 --stress-concurrency 256 --stress-log-rate 10000 \
   --max-error-pct 1 --max-p99-ms 250 --base … --token "$TOKEN"
 ```
@@ -467,8 +471,8 @@ For a longer soak or more aggressive burst, run the analytics command directly:
 
 ## 5. Suggested full procedure (checklist)
 
-1. `cargo build -p sentinel-bench --release`
-2. **`./target/release/sentinel-bench sys`** → paste into results (§2.1). Re-run if the machine or cgroup limits change mid-day.
+1. `go build -o tmp/sentinel-bench ./cmd/sentinel-bench`
+2. **`./tmp/sentinel-bench sys`** → paste into results (§2.1). Re-run if the machine or cgroup limits change mid-day.
 3. Build or pull candidate images; record digests and `/api/version`.
 4. **Size** (§4.1) for each image.
 5. **Cold start** (§4.2) n=5 per image; stop containers between trials.
@@ -488,7 +492,7 @@ For a longer soak or more aggressive burst, run the analytics command directly:
 Quick path when you only care about “is this build sane under load?”:
 
 ```bash
-./target/release/sentinel-bench suite --base http://127.0.0.1:18889 --token "$TOKEN"
+./tmp/sentinel-bench suite --base http://127.0.0.1:18889 --token "$TOKEN"
 ```
 
 ---
@@ -497,7 +501,7 @@ Quick path when you only care about “is this build sane under load?”:
 
 | If this regresses… | Prefer checking… |
 |--------------------|------------------|
-| Cold start +≥100 ms | Blocking work before `TcpListener::bind` (sleeps, heavy init, Docker connect ordering) |
+| Cold start +≥100 ms | Blocking work before the HTTP listener binds (sleeps, heavy init, Docker connect ordering) |
 | Idle VmRSS | New threads, larger SQLite cache, eager sysinfo/Docker state |
 | Latency / RPS | Lock contention on sampler/store, sync work on the async path |
 | Stress error% / health fails | Panic under load, accept queue overflow, DB lock storms, runtime starvation |
@@ -534,7 +538,7 @@ CPU usage from `sysinfo` is **delta-based**: you need two samples over time for 
 
 **Policy:** do not block process startup (or health) on CPU warm-up. A first `/api/cpu/current` may report ~0% (same idea as Go’s `cpu.Percent(0, …)`). The collector’s normal refresh interval supplies a real window for stored history.
 
-Unit guard: `cargo test -p collector host_sampler_new_is_fast`.
+Unit guard: `go test ./internal/collector -run TestHostSamplerNewIsFast`.
 
 ---
 
@@ -547,7 +551,7 @@ Copy into `docs/benchmark-results/YYYY-MM-DD-<label>.md`:
 
 ## System configuration
 ```text
-(paste full output of: ./target/release/sentinel-bench sys)
+(paste full output of: ./tmp/sentinel-bench sys)
 ```
 
 ## Environment
@@ -622,8 +626,8 @@ Copy into `docs/benchmark-results/YYYY-MM-DD-<label>.md`:
 | File | Role |
 |------|------|
 | `BENCHMARK.md` (this file) | Spec — how to measure |
-| `crates/sentinel-bench/` | Rust harness (`sys` / `latency` / `load` / `stress` / `suite` / `storage` / `analytics`) |
-| `crates/sentinel-bench/src/storage_bench.rs` | Storage-feature micro-bench (§4.9) |
+| `cmd/sentinel-bench/` | Go harness (`sys` / `latency` / `load` / `stress` / `suite` / `storage` / `analytics`) |
+| `cmd/sentinel-bench/storage.go` | Storage-feature micro-bench (§4.9) |
 | `docs/benchmark-results/` | Dated run reports (canonical history) |
-| `crates/collector/tests/startup_timing.rs` | Guards against reintroducing constructor sleep |
-| `Dockerfile` | Builds `-p sentinel -p flux` only (bench stays on the host) |
+| `internal/collector/collector_test.go` (`TestHostSamplerNewIsFast`) | Guards against reintroducing constructor sleep |
+| `Dockerfile` | Builds `sentinel` and `flux` only (bench stays on the host) |
