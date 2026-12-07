@@ -103,7 +103,7 @@ regenerate it after the bump (CI fails until you do).
 
 `cmd/` and `internal/` hold a Go port with the same behavior (see
 `docs/go-port/`). The Rust build stays the default image. The Go build ships
-from the same workflows as extra tags: `main-go` and `main-<sha>-go` on every
+from the same workflows, in separate jobs (`build-push-go`, `merge-manifest-go`, CI `docker-go`), as extra tags: `main-go` and `main-<sha>-go` on every
 merge to `main`, and `<version>-go` on a release (`Dockerfile.golang`).
 
 Until one implementation is chosen, port every behavior change to both:
