@@ -2,7 +2,7 @@ tmp
 output
 db/*
 .env
-sentinel
+/sentinel
 /target
 *.sqlite
 *.sqlite-wal

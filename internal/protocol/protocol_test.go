@@ -279,11 +279,11 @@ func TestHelloRoundTripsAndIgnoresUnknownFields(t *testing.T) {
 
 func TestGeneratesGrpcClientAndServerTypes(t *testing.T) {
 	var client v1.AgentClient = v1.NewAgentClient(nil)
-	var server v1.AgentServer = v1.UnimplementedAgentServer{}
+	var _ v1.AgentServer = v1.UnimplementedAgentServer{}
 	if !strings.Contains(fmt.Sprintf("%T", client), "agentClient") {
 		t.Fatalf("%T", client)
 	}
-	if v1.Agent_ServiceDesc.ServiceName != "coolify.sentinel.control.v1.Agent" || server == nil {
+	if v1.Agent_ServiceDesc.ServiceName != "coolify.sentinel.control.v1.Agent" {
 		t.Fatal(v1.Agent_ServiceDesc.ServiceName)
 	}
 }

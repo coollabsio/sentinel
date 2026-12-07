@@ -612,3 +612,76 @@ func TestValidEndpointMatchesRustUrlCrate(t *testing.T) {
 		eq(t, "validEndpoint("+tc.endpoint+")", validEndpoint(strings.TrimRight(tc.endpoint, "/")), tc.want)
 	}
 }
+
+// TestDomainToASCIIMatchesRustUrlCrate: each want is the host_str() the Rust
+// url crate 2.5.9 (idna 1.1.0, idna_adapter 1.2.2) printed for
+// Url::parse("http://<host>/"); "" means the parse failed.
+func TestDomainToASCIIMatchesRustUrlCrate(t *testing.T) {
+	for _, tc := range []struct{ host, want string }{
+		{"xn--", ""},
+		{"xn--a", ""},
+		{"xn--a.com", ""},
+		{"xn---", ""},
+		{"xn--mnchen-3ya.de", "xn--mnchen-3ya.de"},
+		{"XN--MNCHEN-3YA.DE", "xn--mnchen-3ya.de"},
+		{"xn--mnchen-3yb.de", "xn--mnchen-3yb.de"},
+		{"xn--Mnchen-3ya.de", "xn--mnchen-3ya.de"},
+		{"xn--abc-.com", ""},
+		{"xn--zz", ""},
+		{"xn--ls8h.la", "xn--ls8h.la"},
+		{"xn--example.com", ""},
+		{"xn--a-ecp.ru", ""},
+		{"xn--55qx5d.xn--tckwe", "xn--55qx5d.xn--tckwe"},
+		{"xn--1ug.com", ""},
+		{"xn--ab--c.com", ""},
+		{"ab--c.com", "ab--c.com"},
+		{"-abc.com", "-abc.com"},
+		{"abc-.com", "abc-.com"},
+		{"a\u200db.com", ""},
+		{"a\u200cb.com", ""},
+		{"\U0001F4A9.la", "xn--ls8h.la"},
+		{"\u00df.de", "xn--zca.de"},
+		{"\u03c2.gr", "xn--3xa.gr"},
+		{"\uff25\uff38\uff21\uff2d\uff30\uff2c\uff25.com", "example.com"},
+		{"example\u3002com", "example.com"},
+		{"a\uff3fb.com", "a_b.com"},
+		{"\ufb01.com", "fi.com"},
+		{"a\u007f", ""},
+		{"caf\u00e9.fr", "xn--caf-dma.fr"},
+		{"ab.com", "ab.com"},
+		{"a<b.com", ""},
+		{"a%C3%A9.com", "xn--a-bga.com"},
+		{"a%E2%80%8D.com", ""},
+		{"a%ff.com", ""},
+		{"%C3%28.com", ""},
+		{"xn--%61.com", ""},
+		{"\u200bx.com", "x.com"},
+		{"x\u00ady.com", "xy.com"},
+		{"\ufffd.com", ""},
+		{"\ue000.com", ""},
+		{"\u0378.com", ""},
+		{"\u05d01.com", "xn--1-zhc.com"},
+		{"1\u05d0.com", ""},
+		{"\u05d0b.com", ""},
+		{"a.\u05d0\u05d1", "a.xn--4dbc"},
+		{"\u0300a.com", ""},
+		{"\u0627\u0660\u06f0.com", ""},
+		{"\uff41\uff1cb.com", ""},
+		{"xn--.com", ""},
+		{"XN--", ""},
+		{"0x7f.1", "127.0.0.1"},
+		{"\u200b.com", ".com"},
+		{"x\u00adn--.com", ""},
+		{"ｘｎ－－.com", ""},
+		{"xn--｡com", ""},
+		{"⒈com", ""},
+		{"xn--⒈com", ""},
+	} {
+		got, ok := DomainToASCII(percentDecode(tc.host))
+		if !ok {
+			got = ""
+		}
+		eq(t, "DomainToASCII("+tc.host+")", got, tc.want)
+		eq(t, "validEndpoint(http://"+tc.host+")", validEndpoint("http://"+tc.host), tc.want != "")
+	}
+}

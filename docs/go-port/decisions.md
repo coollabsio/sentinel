@@ -25,3 +25,9 @@
 | 21 | 2026-12-07 | control transfer | 16 tests; 42 engine scripts byte-equal; rsync/podman not live-tested (not installed) | notes/transfer.md |
 | 22 | 2026-12-07 | control images | 27 tests + live PTY terminal through fake Flux | worker report |
 | 23 | 2026-12-07 | control all | merge order transfer, images, workload, net, ingress keeps Rust cleanup order | assignment.rs:358 |
+| 24 | 2026-12-07 | sentinel | 27/27 tests; 72 CLI lines equal; diff-http 384/384 both orders; live Docker run equal tables/rows/push shape; Rust data dir upgrade served byte-equal | notes/sentinel.md |
+| 25 | 2026-12-07 | infra | Dockerfile.golang (not `.go`: breaks `go vet .`); swap files in docs/go-port/swap | swap/README.md |
+| 26 | 2026-12-07 | config | IDNA via x/net/idna + xn-- fix; 58 hosts equal to Rust url crate; reused in control flux_url | TestDomainToASCIIMatchesRustUrlCrate |
+| 27 | 2026-12-07 | deps | toolchain go1.27.4 (GO-2026-6859), otel 1.47.0 (GO-2026-6974); internal/deps removed (all deps used); govulncheck clean, staticcheck clean | |
+| 28 | 2026-12-07 | build time | measured, this host, 12 cores: cold Go 11.9 s vs Rust 192.8 s; one-file change Go 1.2 s vs Rust 141.2 s | single run each |
+| 29 | 2026-12-07 | memory | measured, collector on, 23 containers: idle RSS Go ~29.5 MB vs Rust ~18.7 MB (+58%); images: sentinel 67.3 vs 58 MB, host 32.6 vs 33.8 MB | single run |

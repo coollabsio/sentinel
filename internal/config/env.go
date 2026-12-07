@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 )
 
 // getenv matches Rust std::env::var: a value that is not valid UTF-8 reads as unset.
@@ -144,8 +146,8 @@ func parentDir(dir string) string {
 // validEndpoint accepts what the Rust loader accepted: a URL that the WHATWG
 // URL parser (Rust `url` crate) parses with scheme http or https, a host, and
 // no username, password, query or fragment. Path bytes are never invalid in
-// WHATWG, so only the scheme and authority are checked. Non-ASCII and
-// punycode hosts are accepted without IDNA validation.
+// WHATWG, so only the scheme and authority are checked. Domain hosts go
+// through the same UTS #46 processing as the url crate.
 func validEndpoint(endpoint string) bool {
 	s := strings.Trim(endpoint, "\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f ")
 	s = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(s)
@@ -203,19 +205,53 @@ func validEndpoint(endpoint string) bool {
 }
 
 func validDomain(host string) bool {
-	host = percentDecode(host)
+	_, ok := DomainToASCII(percentDecode(host))
+	return ok
+}
+
+// urlIDNA is the UTS #46 profile of the Rust url crate's domain_to_ascii
+// (idna 1.x with AsciiDenyList::URL, Hyphens::Allow, DnsLength::Ignore):
+// nontransitional mapping, bidi and joiner rules, no hyphen, STD3 or DNS
+// length checks.
+var urlIDNA = idna.New(
+	idna.MapForLookup(),
+	idna.Transitional(false),
+	idna.BidiRule(),
+	idna.CheckJoiners(true),
+	idna.CheckHyphens(false),
+	idna.StrictDomainName(false),
+	idna.VerifyDNSLength(false),
+	idna.RemoveLeadingDots(false),
+)
+
+// DomainToASCII runs the WHATWG host parser on an already percent-decoded
+// non-IPv6 host, as the Rust url crate does, and returns the serialized
+// host: the IDNA ASCII form, or the input when it is a valid IPv4 address.
+// An IPv4 host is returned in dotted decimal (0x7f.1 becomes 127.0.0.1).
+func DomainToASCII(host string) (string, bool) {
 	if host == "" {
-		return false
+		return "", false
 	}
-	for i := 0; i < len(host); i++ {
-		if c := host[i]; c <= 0x20 || c == 0x7f || strings.IndexByte("#%/:<>?@[\\]^|", c) >= 0 {
-			return false
+	ascii, err := urlIDNA.ToASCII(host)
+	if err != nil || ascii == "" {
+		return "", false
+	}
+	if hasEmptyPunycodeLabel(host) {
+		return "", false
+	}
+	for i := 0; i < len(ascii); i++ {
+		if c := ascii[i]; c <= 0x20 || c == 0x7f || strings.IndexByte("#%/:<>?@[\\]^|", c) >= 0 {
+			return "", false
 		}
 	}
-	if endsInNumber(host) {
-		return validIPv4(host)
+	if endsInNumber(ascii) {
+		ip, ok := parseIPv4(ascii)
+		if !ok {
+			return "", false
+		}
+		return netip.AddrFrom4([4]byte{byte(ip >> 24), byte(ip >> 16), byte(ip >> 8), byte(ip)}).String(), true
 	}
-	return true
+	return ascii, true
 }
 
 // percentDecode decodes valid %XX escapes and keeps invalid ones literally.
@@ -253,30 +289,53 @@ func endsInNumber(host string) bool {
 	return ok
 }
 
-// validIPv4 is the WHATWG IPv4 parser: decimal, octal and hex parts, the
+// hasEmptyPunycodeLabel reports a label that maps to "xn--". x/net/idna
+// encodes it as an empty label; idna 1.x rejects it. Such a label maps to
+// "" while label+"a" does not map to "a" (it maps to the invalid "xn--a").
+func hasEmptyPunycodeLabel(host string) bool {
+	labels := strings.FieldsFunc(host, func(r rune) bool {
+		return r == '.' || r == '\u3002' || r == '\uff0e' || r == '\uff61'
+	})
+	for _, label := range labels {
+		if mapped, err := urlIDNA.ToASCII(label); err != nil || mapped != "" {
+			continue
+		}
+		if withA, err := urlIDNA.ToASCII(label + "a"); err != nil || withA != "a" {
+			return true
+		}
+	}
+	return false
+}
+
+// parseIPv4 is the WHATWG IPv4 parser: decimal, octal and hex parts, the
 // last part filling the remaining bytes.
-func validIPv4(host string) bool {
+func parseIPv4(host string) (uint32, bool) {
 	parts := strings.Split(host, ".")
 	if len(parts) > 1 && parts[len(parts)-1] == "" {
 		parts = parts[:len(parts)-1]
 	}
 	if len(parts) > 4 {
-		return false
+		return 0, false
 	}
+	var ip uint64
 	for i, part := range parts {
 		n, ok := parseIPv4Number(part)
 		if !ok {
-			return false
+			return 0, false
 		}
-		limit := uint64(256)
-		if i == len(parts)-1 {
-			limit = 1 << (8 * (5 - len(parts)))
+		if i < len(parts)-1 {
+			if n >= 256 {
+				return 0, false
+			}
+			ip |= n << (8 * (3 - i))
+			continue
 		}
-		if n >= limit {
-			return false
+		if n >= 1<<(8*(5-len(parts))) {
+			return 0, false
 		}
+		ip |= n
 	}
-	return true
+	return uint32(ip), true
 }
 
 // parseIPv4Number reports whether s is a WHATWG IPv4 number; a value too

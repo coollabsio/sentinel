@@ -434,7 +434,13 @@ func parseServiceURL(value string) (*url.URL, bool) {
 		}
 		u.User = nil
 	}
-	host := strings.ToLower(u.Hostname())
+	host := u.Hostname()
+	if !strings.Contains(host, ":") {
+		var ok bool
+		if host, ok = config.DomainToASCII(host); !ok {
+			return nil, false
+		}
+	}
 	port := u.Port()
 	if port == map[string]string{"http": "80", "https": "443"}[u.Scheme] {
 		port = ""
