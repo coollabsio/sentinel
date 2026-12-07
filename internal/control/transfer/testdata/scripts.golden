@@ -1,0 +1,514 @@
+=== postgresql dump []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+exec pg_dumpall --clean --if-exists --username="$user"
+--- 
+=== postgresql restore []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+exec psql --quiet --username="$user" --dbname=postgres
+--- 
+=== postgresql sql []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+exec psql --quiet --username="$user" --dbname=postgres
+--- 
+=== postgresql dump [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+exec pg_dump --format=custom --no-acl --no-owner --username="$user" --dbname="$1"
+--- app
+=== postgresql restore [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+createdb --username="$user" "$1" 2>/dev/null || true
+exec pg_restore --clean --if-exists --no-acl --no-owner --username="$user" --dbname="$1"
+--- app
+=== postgresql sql [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${POSTGRES_USER:-postgres}"
+PGPASSWORD="$(secret POSTGRES_PASSWORD)"
+export PGPASSWORD
+createdb --username="$user" "$1" 2>/dev/null || true
+exec psql --quiet -v ON_ERROR_STOP=1 --username="$user" --dbname="$1"
+--- app
+=== mysql dump []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mysqldump --user=root --single-transaction --routines --events --triggers --all-databases
+--- 
+=== mysql restore []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mysql --user=root
+--- 
+=== mysql sql []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mysql --user=root
+--- 
+=== mysql dump [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mysqldump --user=root --single-transaction --routines --events --triggers --databases "$1"
+--- app
+=== mysql restore [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mysql --user=root
+--- app
+=== mysql sql [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MYSQL_ROOT_PASSWORD)"
+export MYSQL_PWD
+mysql --user=root -e "CREATE DATABASE IF NOT EXISTS \`$1\`"
+exec mysql --user=root "$1"
+--- app
+=== mariadb dump []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mariadb-dump --user=root --single-transaction --routines --events --triggers --all-databases
+--- 
+=== mariadb restore []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mariadb --user=root
+--- 
+=== mariadb sql []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mariadb --user=root
+--- 
+=== mariadb dump [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mariadb-dump --user=root --single-transaction --routines --events --triggers --databases "$1"
+--- app
+=== mariadb restore [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+exec mariadb --user=root
+--- app
+=== mariadb sql [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+MYSQL_PWD="$(secret MARIADB_ROOT_PASSWORD)"
+export MYSQL_PWD
+mariadb --user=root -e "CREATE DATABASE IF NOT EXISTS \`$1\`"
+exec mariadb --user=root "$1"
+--- app
+=== mongodb dump []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --db="$database"; fi
+exec mongodump --quiet --archive --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- 
+=== mongodb restore []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --nsInclude="$database.*"; fi
+exec mongorestore --quiet --archive --drop --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- 
+=== mongodb sql []
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --nsInclude="$database.*"; fi
+exec mongorestore --quiet --archive --drop --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- 
+=== mongodb dump [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --db="$database"; fi
+exec mongodump --quiet --archive --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- app
+=== mongodb restore [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --nsInclude="$database.*"; fi
+exec mongorestore --quiet --archive --drop --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- app
+=== mongodb sql [app]
+secret() { eval "file=\${${1}_FILE:-}"; if [ -n "$file" ]; then cat "$file"; else eval "printf '%s' \"\${${1}:-}\""; fi; }
+set -e
+user="${MONGO_INITDB_ROOT_USERNAME:-}"
+config="password: \"$(secret MONGO_INITDB_ROOT_PASSWORD | sed 's/[\\"]/\\&/g')\""
+database="${1:-}"
+set --
+# A database with SSL (decision 0034) can refuse plain connections and ask for
+# a client certificate, so the tools connect with TLS and the certificate of
+# the server as the client certificate. The tools have no option that only
+# skips the host name check, and localhost is not a name of the certificate:
+# `--tlsInsecure` is safe here because the connection stays in the container.
+if [ -f /run/secrets/coolify-ssl-server.pem ] && [ -f /run/secrets/coolify-ca.crt ]; then
+  set -- --ssl --sslCAFile=/run/secrets/coolify-ca.crt --sslPEMKeyFile=/run/secrets/coolify-ssl-server.pem --tlsInsecure
+fi
+if [ -n "$database" ]; then set -- "$@" --nsInclude="$database.*"; fi
+exec mongorestore --quiet --archive --drop --authenticationDatabase=admin --username="$user" --config=/dev/fd/3 "$@" 3<<CONFIG
+$config
+CONFIG
+--- app
+=== redis dump []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+exec "$client" --no-auth-warning --rdb -
+--- redis-cli
+=== redis restore []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- redis-cli
+=== redis sql []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- redis-cli
+=== redis dump [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+exec "$client" --no-auth-warning --rdb -
+--- redis-cli
+=== redis restore [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- redis-cli
+=== redis sql [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- redis-cli
+=== keydb dump []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+exec "$client" --no-auth-warning --rdb -
+--- keydb-cli
+=== keydb restore []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- keydb-cli
+=== keydb sql []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- keydb-cli
+=== keydb dump [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+exec "$client" --no-auth-warning --rdb -
+--- keydb-cli
+=== keydb restore [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- keydb-cli
+=== keydb sql [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+client="$1"
+cli() { "$client" --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+file="$(cli CONFIG GET dbfilename | sed -n 2p)"
+cat > "$dir/$file.coolify-restore"
+mv "$dir/$file.coolify-restore" "$dir/$file"
+check "$(cli DEBUG RELOAD NOSAVE)"
+if [ "$(cli CONFIG GET appendonly | sed -n 2p)" = yes ]; then
+  cli BGREWRITEAOF >/dev/null
+  while cli INFO persistence | grep -Eq '^aof_rewrite_(in_progress|scheduled):1'; do sleep 1; done
+  if ! cli INFO persistence | grep -q '^aof_last_bgrewrite_status:ok'; then echo "The AOF rewrite failed." >&2; exit 1; fi
+fi
+--- keydb-cli
+=== dragonfly dump []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-dump-$$"
+trap 'rm -f "$dir/$name.rdb"' EXIT
+check "$(cli SAVE RDB "$name")"
+cat "$dir/$name.rdb"
+--- 
+=== dragonfly restore []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-restore-$$.rdb"
+trap 'rm -f "$dir/$name"' EXIT
+cat > "$dir/$name"
+check "$(cli DFLY LOAD "$name")"
+--- 
+=== dragonfly sql []
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-restore-$$.rdb"
+trap 'rm -f "$dir/$name"' EXIT
+cat > "$dir/$name"
+check "$(cli DFLY LOAD "$name")"
+--- 
+=== dragonfly dump [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-dump-$$"
+trap 'rm -f "$dir/$name.rdb"' EXIT
+check "$(cli SAVE RDB "$name")"
+cat "$dir/$name.rdb"
+--- 
+=== dragonfly restore [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-restore-$$.rdb"
+trap 'rm -f "$dir/$name"' EXIT
+cat > "$dir/$name"
+check "$(cli DFLY LOAD "$name")"
+--- 
+=== dragonfly sql [app]
+set -e
+REDISCLI_AUTH="${REDIS_PASSWORD:-}"
+export REDISCLI_AUTH
+cli() { redis-cli --no-auth-warning "$@"; }
+check() { if [ "$1" != OK ]; then echo "$1" >&2; exit 1; fi; }
+dir="$(cli CONFIG GET dir | sed -n 2p)"
+dir="${dir:-.}"
+name="coolify-restore-$$.rdb"
+trap 'rm -f "$dir/$name"' EXIT
+cat > "$dir/$name"
+check "$(cli DFLY LOAD "$name")"
+--- 

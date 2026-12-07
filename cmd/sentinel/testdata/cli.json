@@ -1,0 +1,669 @@
+[
+ {
+  "args": [],
+  "code": 1,
+  "stdout": "sentinel: no .env file found, skipping load\n",
+  "stderr": "sentinel: TOKEN environment variable is required\n"
+ },
+ {
+  "args": [
+   "--help"
+  ],
+  "code": 0,
+  "stdout": "Collect and push server metrics\n\nUsage: sentinel [COMMAND]\n\nCommands:\n  discovery-dns  Serve private workload discovery records from the local Corrosion view\n  help           Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "-h"
+  ],
+  "code": 0,
+  "stdout": "Collect and push server metrics\n\nUsage: sentinel [COMMAND]\n\nCommands:\n  discovery-dns  Serve private workload discovery records from the local Corrosion view\n  help           Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "--version"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "-V"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "-hV"
+  ],
+  "code": 0,
+  "stdout": "Collect and push server metrics\n\nUsage: sentinel [COMMAND]\n\nCommands:\n  discovery-dns  Serve private workload discovery records from the local Corrosion view\n  help           Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "-Vh"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "-V",
+   "-V"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "--help",
+   "--verison"
+  ],
+  "code": 0,
+  "stdout": "Collect and push server metrics\n\nUsage: sentinel [COMMAND]\n\nCommands:\n  discovery-dns  Serve private workload discovery records from the local Corrosion view\n  help           Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "--version",
+   "--help"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "--version",
+   "extra"
+  ],
+  "code": 0,
+  "stdout": "sentinel 1.1.11\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "--help=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected value '1' for '--help' found; no more were expected\n\nUsage: sentinel --help\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--version=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected value '1' for '--version' found; no more were expected\n\nUsage: sentinel --version\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--verison"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--verison' found\n\n  tip: a similar argument exists: '--version'\n\nUsage: sentinel --version\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--vers"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--vers' found\n\n  tip: a similar argument exists: '--version'\n\nUsage: sentinel --version\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--hepl"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--hepl' found\n\n  tip: a similar argument exists: '--help'\n\nUsage: sentinel --help\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--zon"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--zon' found\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "-x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '-x' found\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "-"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand '-'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--"
+  ],
+  "code": 1,
+  "stdout": "sentinel: no .env file found, skipping load\n",
+  "stderr": "sentinel: TOKEN environment variable is required\n"
+ },
+ {
+  "args": [
+   "--",
+   "foo"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'foo'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "foo"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'foo'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "x",
+   "--help"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'x'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'discovery'\n\n  tip: a similar subcommand exists: 'discovery-dns'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discoverydns"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'discoverydns'\n\n  tip: a similar subcommand exists: 'discovery-dns'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "hlp"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'hlp'\n\n  tip: a similar subcommand exists: 'help'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "he"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'he'\n\n  tip: a similar subcommand exists: 'help'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "help"
+  ],
+  "code": 0,
+  "stdout": "Collect and push server metrics\n\nUsage: sentinel [COMMAND]\n\nCommands:\n  discovery-dns  Serve private workload discovery records from the local Corrosion view\n  help           Print this message or the help of the given subcommand(s)\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "help",
+   "help"
+  ],
+  "code": 0,
+  "stdout": "Print this message or the help of the given subcommand(s)\n\nUsage: sentinel help [COMMAND]...\n\nArguments:\n  [COMMAND]...  Print help for the subcommand(s)\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "help",
+   "discovery-dns"
+  ],
+  "code": 0,
+  "stdout": "Serve private workload discovery records from the local Corrosion view\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nOptions:\n      --bind <BIND>                          \n      --zone <ZONE>                          [default: coolify.internal]\n      --corrosion-config <CORROSION_CONFIG>  [default: /etc/corrosion/config.toml]\n  -h, --help                                 Print help\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "help",
+   "foo"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'foo'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "help",
+   "discovery-dns",
+   "extra"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand 'extra'\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "help",
+   "discovery-dns",
+   "--help"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand '--help'\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "help",
+   "-h"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand '-h'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "help",
+   "--version"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unrecognized subcommand '--version'\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: the following required arguments were not provided:\n  --bind <BIND>\n\nUsage: sentinel discovery-dns --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--help"
+  ],
+  "code": 0,
+  "stdout": "Serve private workload discovery records from the local Corrosion view\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nOptions:\n      --bind <BIND>                          \n      --zone <ZONE>                          [default: coolify.internal]\n      --corrosion-config <CORROSION_CONFIG>  [default: /etc/corrosion/config.toml]\n  -h, --help                                 Print help\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "-h"
+  ],
+  "code": 0,
+  "stdout": "Serve private workload discovery records from the local Corrosion view\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nOptions:\n      --bind <BIND>                          \n      --zone <ZONE>                          [default: coolify.internal]\n      --corrosion-config <CORROSION_CONFIG>  [default: /etc/corrosion/config.toml]\n  -h, --help                                 Print help\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--help=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected value '1' for '--help' found; no more were expected\n\nUsage: sentinel discovery-dns --bind <BIND> --help\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "-x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '-x' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "-V"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '-V' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "help"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument 'help' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--",
+   "x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument 'x' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: invalid value 'x' for '--bind <BIND>': invalid socket address syntax\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind="
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: invalid value '' for '--bind <BIND>': invalid socket address syntax\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "-"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: invalid value '-' for '--bind <BIND>': invalid socket address syntax\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: a value is required for '--bind <BIND>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "--zone",
+   "x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: a value is required for '--bind <BIND>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "[fe80::1%eth0]:53"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: invalid value '[fe80::1%eth0]:53' for '--bind <BIND>': invalid socket address syntax\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--bogus"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bogus' found\n\nUsage: sentinel discovery-dns --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "extra"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument 'extra' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--bind",
+   "1.2.3.5:53"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: the argument '--bind <BIND>' cannot be used multiple times\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--zon",
+   "x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--zon' found\n\n  tip: a similar argument exists: '--zone'\n\nUsage: sentinel discovery-dns --bind <BIND> --zone <ZONE>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--zone",
+   "a",
+   "--zon",
+   "b"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--zon' found\n\n  tip: a similar argument exists: '--zone'\n\nUsage: sentinel discovery-dns --bind <BIND> --zone <ZONE>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bnd",
+   "1.2.3.4:53"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bnd' found\n\n  tip: a similar argument exists: '--bind'\n\nUsage: sentinel discovery-dns --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--corrosion"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--corrosion' found\n\n  tip: a similar argument exists: '--corrosion-config'\n\nUsage: sentinel discovery-dns --bind <BIND> --corrosion-config <CORROSION_CONFIG>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--zone=a",
+   "--hel"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--hel' found\n\n  tip: a similar argument exists: '--help'\n\nUsage: sentinel discovery-dns --bind <BIND> --zone <ZONE> --help\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--zone",
+   "a"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: the following required arguments were not provided:\n  --bind <BIND>\n\nUsage: sentinel discovery-dns --bind <BIND> --zone <ZONE>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--corrosion-config",
+   "c",
+   "--zone",
+   "a"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: the following required arguments were not provided:\n  --bind <BIND>\n\nUsage: sentinel discovery-dns --bind <BIND> --corrosion-config <CORROSION_CONFIG> --zone <ZONE>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--zone",
+   "a",
+   "--zone",
+   "b"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: the argument '--zone <ZONE>' cannot be used multiple times\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind=1.2.3.4:53",
+   "--zone"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: a value is required for '--zone <ZONE>' but none was supplied\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "0.0.0.0:53"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "sentinel discovery-dns: The discovery DNS bind address must be a specific IPv4 address on port 53.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:54"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "sentinel discovery-dns: The discovery DNS bind address must be a specific IPv4 address on port 53.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "[::ffff:1.2.3.4]:53"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "sentinel discovery-dns: The discovery DNS bind address must be a specific IPv4 address on port 53.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--zone",
+   "."
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "sentinel discovery-dns: The discovery DNS zone is invalid.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bind",
+   "1.2.3.4:53",
+   "--zone",
+   ""
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "sentinel discovery-dns: The discovery DNS zone is invalid.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bogus"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bogus' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--zone",
+   "a",
+   "--bogus"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bogus' found\n\nUsage: sentinel discovery-dns --bind <BIND> --zone <ZONE>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--zone",
+   "a",
+   "-x"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '-x' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "discovery-dns",
+   "--bogus=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bogus' found\n\nUsage: sentinel discovery-dns [OPTIONS] --bind <BIND>\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--verison=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--verison' found\n\n  tip: a similar argument exists: '--version'\n\nUsage: sentinel --version\n\nFor more information, try '--help'.\n"
+ },
+ {
+  "args": [
+   "--bogus=1"
+  ],
+  "code": 2,
+  "stdout": "",
+  "stderr": "error: unexpected argument '--bogus' found\n\nUsage: sentinel [COMMAND]\n\nFor more information, try '--help'.\n"
+ }
+]

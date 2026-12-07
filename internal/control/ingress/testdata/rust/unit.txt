@@ -1,0 +1,24 @@
+[Unit]
+Description=Coolify HTTP ingress
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+ExecStart=/usr/local/bin/caddy run --config /etc/coolify-ingress/caddy.json
+User=coolify-ingress
+Group=coolify-ingress
+Environment=HOME=/var/lib/coolify-ingress XDG_CONFIG_HOME=/var/lib/coolify-ingress XDG_DATA_HOME=/var/lib/coolify-ingress
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=coolify-ingress
+RuntimeDirectory=coolify-ingress
+ReadWritePaths=/var/lib/coolify-ingress /run/coolify-ingress
+LimitNOFILE=1048576
+Restart=always
+RestartSec=2s
+[Install]
+WantedBy=multi-user.target

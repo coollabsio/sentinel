@@ -1,0 +1,712 @@
+{
+  "admin": {
+    "config": {
+      "persist": false
+    },
+    "listen": "unix//run/coolify-ingress/admin.sock"
+  },
+  "apps": {
+    "http": {
+      "servers": {
+        "ingress": {
+          "automatic_https": {
+            "disable": true
+          },
+          "listen": [
+            ":80"
+          ],
+          "routes": [
+            {
+              "handle": [
+                {
+                  "body": "tok-a.thumb",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 200
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "plain.example.com"
+                  ],
+                  "path": [
+                    "/.well-known/acme-challenge/tok-a"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "tok-a.thumb",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 200
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "secure.example.com"
+                  ],
+                  "path": [
+                    "/.well-known/acme-challenge/tok-a"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "tok-b.thumb",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 200
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "secure.example.com"
+                  ],
+                  "path": [
+                    "/.well-known/acme-challenge/tok-b"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.11:4001"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "a.example.com"
+                  ],
+                  "path": [
+                    "/api/v2",
+                    "/api/v2/*"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "rewrite",
+                  "strip_path_prefix": "/api"
+                },
+                {
+                  "handler": "reverse_proxy",
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.11:4000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "a.example.com"
+                  ],
+                  "path": [
+                    "/api",
+                    "/api/*"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "body": "Forbidden\n",
+                          "handler": "static_response",
+                          "headers": {
+                            "Content-Type": [
+                              "text/plain; charset=utf-8"
+                            ]
+                          },
+                          "status_code": 403
+                        }
+                      ],
+                      "match": [
+                        {
+                          "not": [
+                            {
+                              "remote_ip": {
+                                "ranges": [
+                                  "203.0.113.0/24",
+                                  "2001:db8::/32"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "handler": "authentication",
+                  "providers": {
+                    "http_basic": {
+                      "accounts": [
+                        {
+                          "password": "$2y$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "username": "ad<m>&in"
+                        }
+                      ],
+                      "hash": {
+                        "algorithm": "bcrypt"
+                      },
+                      "hash_cache": {},
+                      "realm": "restricted"
+                    }
+                  }
+                },
+                {
+                  "handler": "headers",
+                  "response": {
+                    "set": {
+                      "X-Robots-Tag": [
+                        "noindex, nofollow"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "handler": "headers",
+                  "request": {
+                    "set": {
+                      "X-A": [
+                        "1"
+                      ],
+                      "X-Z": [
+                        "<b>&amp;\"q\""
+                      ]
+                    }
+                  },
+                  "response": {
+                    "deferred": true,
+                    "set": {
+                      "X-Frame-Options": [
+                        "DENY"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "encodings": {
+                    "gzip": {},
+                    "zstd": {}
+                  },
+                  "handler": "encode",
+                  "prefer": [
+                    "zstd",
+                    "gzip"
+                  ]
+                },
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    },
+                    {
+                      "dial": "100.64.0.9:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "a.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:1"
+                    },
+                    {
+                      "dial": "100.64.1.7:1"
+                    },
+                    {
+                      "dial": "100.64.0.9:1"
+                    },
+                    {
+                      "dial": "100.64.1.7:1"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "b.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "The proxy options of this route are invalid\n",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 503
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "bad.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "static_response",
+                  "headers": {
+                    "Location": [
+                      "http://plain.example.com{http.request.uri}"
+                    ]
+                  },
+                  "status_code": 307
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "old.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    },
+                    {
+                      "dial": "100.64.0.9:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "open.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "No healthy upstream\n",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 502
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "plain.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "static_response",
+                  "headers": {
+                    "Location": [
+                      "https://{http.request.host}{http.request.uri}"
+                    ]
+                  },
+                  "status_code": 308
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "secure.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "static_response",
+                  "headers": {
+                    "Location": [
+                      "https://{http.request.host}{http.request.uri}"
+                    ]
+                  },
+                  "status_code": 307
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "temp.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "static_response",
+                  "headers": {
+                    "Location": [
+                      "https://secure.example.com{http.request.uri}"
+                    ]
+                  },
+                  "status_code": 308
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "www.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "Not Found\n",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 404
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        },
+        "ingress_tls": {
+          "automatic_https": {
+            "disable": true
+          },
+          "listen": [
+            ":443"
+          ],
+          "protocols": [
+            "h1",
+            "h2"
+          ],
+          "routes": [
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    },
+                    {
+                      "dial": "100.64.0.9:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "open.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    },
+                    {
+                      "dial": "100.64.0.9:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "secure.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "reverse_proxy",
+                  "health_checks": {
+                    "passive": {
+                      "fail_duration": "5s",
+                      "max_fails": 1
+                    }
+                  },
+                  "load_balancing": {
+                    "selection_policy": {
+                      "policy": "first"
+                    },
+                    "try_duration": "5s",
+                    "try_interval": "250ms"
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "100.64.0.10:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    },
+                    {
+                      "dial": "100.64.0.9:3000"
+                    },
+                    {
+                      "dial": "100.64.1.7:3000"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "temp.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "body": "Not Found\n",
+                  "handler": "static_response",
+                  "headers": {
+                    "Content-Type": [
+                      "text/plain; charset=utf-8"
+                    ]
+                  },
+                  "status_code": 404
+                }
+              ],
+              "terminal": true
+            }
+          ],
+          "tls_connection_policies": [
+            {}
+          ]
+        }
+      }
+    },
+    "tls": {
+      "certificates": {
+        "load_files": [
+          {
+            "certificate": "/var/lib/coolify-ingress/certs/open.example.com.crt",
+            "key": "/var/lib/coolify-ingress/certs/open.example.com.key",
+            "tags": [
+              "fp-open.example.com"
+            ]
+          },
+          {
+            "certificate": "/var/lib/coolify-ingress/certs/secure.example.com.crt",
+            "key": "/var/lib/coolify-ingress/certs/secure.example.com.key",
+            "tags": [
+              "fp-secure.example.com"
+            ]
+          },
+          {
+            "certificate": "/var/lib/coolify-ingress/certs/temp.example.com.crt",
+            "key": "/var/lib/coolify-ingress/certs/temp.example.com.key",
+            "tags": [
+              "fp-temp.example.com"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

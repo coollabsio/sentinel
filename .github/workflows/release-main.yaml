@@ -166,3 +166,80 @@ jobs:
           ${{ env.GITHUB_REGISTRY }}/${{ env.BUILDER_IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-aarch64 \
           --tag ${{ env.GITHUB_REGISTRY }}/${{ env.BUILDER_IMAGE_NAME }}:main \
           --tag ${{ env.GITHUB_REGISTRY }}/${{ env.BUILDER_IMAGE_NAME }}:main-${{ env.SHORT_SHA }}
+
+  # The Go build (docs/go-port/) runs in its own jobs, so a Go failure never
+  # blocks the Rust images, and both builds run in parallel.
+  build-push-go:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            platform: linux/aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set short commit SHA
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to ${{ env.GITHUB_REGISTRY }}
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.GITHUB_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # No VERSION build arg, as in build-push: the Go image must
+      # report the numeric release version, or Coolify restarts it in a loop.
+      - name: Build and Push Go Image (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.golang
+          platforms: ${{ matrix.platform }}
+          push: true
+          cache-from: type=gha,scope=sentinel-go-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=sentinel-go-${{ matrix.arch }}
+          tags: |
+            ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-go-${{ matrix.arch }}
+            ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-${{ matrix.arch }}
+          labels: |
+            coolify.managed=true
+
+  merge-manifest-go:
+    runs-on: ubuntu-24.04
+    needs: build-push-go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set short commit SHA
+        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to ${{ env.GITHUB_REGISTRY }}
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.GITHUB_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create & publish Go image manifest
+        run: |
+          docker buildx imagetools create \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-amd64 \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-aarch64 \
+          --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-go \
+          --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go

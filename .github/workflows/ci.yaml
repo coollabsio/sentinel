@@ -64,6 +64,64 @@ jobs:
       - name: Audit
         run: cargo audit
 
+  # Go build (docs/go-port/), shipped beside Rust as the `-go` image tags.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Format
+        run: test -z "$(gofmt -l cmd internal)"
+
+      - name: Test
+        run: go test -race ./...
+
+      # Every Rust test must keep a Go test or a row in
+      # docs/go-port/skipped-tests.md, so a change to one side cannot skip
+      # the other.
+      - name: Test parity
+        run: scripts/go-port/test-parity.sh
+
+  # Starts the Rust and the Go binary on the same seeded database and compares
+  # every openapi.json route byte for byte, in both orders (the first binary
+  # seeds the database). Fails when the two HTTP APIs drift apart.
+  diff-http:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.1"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: |
+          cargo build --release -p sentinel --features traffic
+          go build -o go-sentinel ./cmd/sentinel
+
+      - name: Rust seeds, Go compared
+        run: scripts/go-port/diff-http.sh target/release/sentinel ./go-sentinel
+
+      - name: Go seeds, Rust compared
+        run: scripts/go-port/diff-http.sh ./go-sentinel target/release/sentinel
+
   # Verifies the image still builds, on PRs only. On a push to main/next the
   # matching release workflow (release-main.yaml / release-next.yaml) rebuilds
   # the same Dockerfile and pushes it, so repeating a build-only pass here would
@@ -85,3 +143,22 @@ jobs:
           tags: sentinel:ci
           cache-from: type=gha,scope=sentinel-amd64
           cache-to: type=gha,mode=max,scope=sentinel-amd64
+
+  # The Go image builds in its own job, beside the Rust image (docs/go-port/).
+  docker-go:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.golang
+          push: false
+          tags: sentinel:ci-go
+          cache-from: type=gha,scope=sentinel-go-amd64
