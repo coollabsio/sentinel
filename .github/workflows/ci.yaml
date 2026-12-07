@@ -64,6 +64,30 @@ jobs:
       - name: Audit
         run: cargo audit
 
+  # Go port (docs/go-port/PLAN.md). Runs beside the Rust job until the swap.
+  go:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      # Remove continue-on-error at the swap (PLAN.md wave 5): every Rust test
+      # must then have a Go test or a row in docs/go-port/skipped-tests.md.
+      - name: Test parity
+        run: scripts/go-port/test-parity.sh
+        continue-on-error: true
+
   # Verifies the image still builds, on PRs only. On a push to main/next the
   # matching release workflow (release-main.yaml / release-next.yaml) rebuilds
   # the same Dockerfile and pushes it, so repeating a build-only pass here would
