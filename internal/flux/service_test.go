@@ -277,3 +277,55 @@ func TestStreamEndsWhenTheCredentialExpires(t *testing.T) {
 		t.Fatal("the connection is still registered")
 	}
 }
+
+// A Sentinel that resets its stream (a cancelled call, a killed process)
+// gets its disconnected event at once, as with the Rust Flux, not after the
+// heartbeat timeout. Several streams, because the end of a stream and its
+// context race.
+func TestStreamReportsDisconnectedAtOnceWhenTheSentinelResetsTheStream(t *testing.T) {
+	events := make(chan map[string]any, 64)
+	webhook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var event map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+			t.Error(err)
+		}
+		events <- event
+	}))
+	t.Cleanup(webhook.Close)
+	registry := NewConnectionRegistry()
+	eventsToken := "events-token"
+	client := serveAgent(t, registry, NewEventReporter(&webhook.URL, &eventsToken))
+	token := credential(signingKey(), "dev-key", "server-1", 15*60, -1, protocol.CapabilitySystemPing)
+	for attempt := range 20 {
+		ctx, cancel := context.WithCancel(context.Background())
+		stream, err := client.Stream(withCredential(ctx, token))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := stream.Send(&v1.AgentMessage{Message: &v1.AgentMessage_Hello{Hello: &v1.Hello{
+			ServerId: "server-1", SentinelVersion: "1.2.3", BootId: "boot-1", ProtocolMin: 1, ProtocolMax: 1,
+			Capabilities: []string{protocol.CapabilitySystemPing},
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		message, err := stream.Recv()
+		if err != nil || message.GetWelcome() == nil {
+			t.Fatal(message, err)
+		}
+		connectionID := message.GetWelcome().GetConnectionId()
+		cancel()
+		for _, want := range []string{"connected", "disconnected"} {
+			select {
+			case event := <-events:
+				if event["event"] != want || event["connection_id"] != connectionID {
+					t.Fatalf("attempt %d: got event %v, want %s of %s", attempt, event, want, connectionID)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("attempt %d: no %s event within 5 s", attempt, want)
+			}
+		}
+		if _, ok := registry.Get("server-1"); ok {
+			t.Fatalf("attempt %d: the connection is still registered", attempt)
+		}
+	}
+}

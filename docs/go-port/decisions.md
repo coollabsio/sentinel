@@ -31,3 +31,5 @@
 | 27 | 2026-12-07 | deps | toolchain go1.27.4 (GO-2026-6859), otel 1.47.0 (GO-2026-6974); internal/deps removed (all deps used); govulncheck clean, staticcheck clean | |
 | 28 | 2026-12-07 | build time | measured, this host, 12 cores: cold Go 11.9 s vs Rust 192.8 s; one-file change Go 1.2 s vs Rust 141.2 s | single run each |
 | 29 | 2026-12-07 | memory | measured, collector on, 23 containers: idle RSS Go ~29.5 MB vs Rust ~18.7 MB (+58%); images: sentinel 67.3 vs 58 MB, host 32.6 vs 33.8 MB | single run |
+| 30 | 2026-12-07 | control e2e | real binaries, 4 pairings (RR baseline, GG, GR, RG): all commands PASS; Go flux bug fixed (EOF dropped -> disconnected late), regression test added | notes/diff-control.md |
+| 31 | 2026-12-07 | control e2e | Rust bug not replicated: old stream stays open after revoke (connection.rs:264); Go reports disconnected at once | notes/diff-control.md |

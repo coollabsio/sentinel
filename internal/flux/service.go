@@ -120,23 +120,30 @@ func (s *AgentService) Stream(stream grpc.BidiStreamingServer[v1.AgentMessage, v
 	if err != nil {
 		return err
 	}
-	messages := make(chan inbound)
+	// The reader hands over each message and always the end of the stream.
+	// `ended` is buffered, so a reset that also cancels the stream context is
+	// never lost, and the connection ends at once as in the Rust Flux.
+	messages := make(chan *v1.AgentMessage)
+	ended := make(chan error, 1)
 	go func() {
 		for {
 			message, err := stream.Recv()
-			select {
-			case messages <- inbound{message: message, err: err}:
-			case <-stream.Context().Done():
+			if err != nil {
+				ended <- err
 				return
 			}
-			if err != nil {
+			select {
+			case messages <- message:
+			case <-stream.Context().Done():
+				ended <- stream.Context().Err()
 				return
 			}
 		}
 	}()
 	var first inbound
 	select {
-	case first = <-messages:
+	case first.message = <-messages:
+	case first.err = <-ended:
 	case <-time.After(handshakeTimeout):
 		return status.Error(codes.DeadlineExceeded, "Hello timeout")
 	}
@@ -192,7 +199,7 @@ func (s *AgentService) Stream(stream grpc.BidiStreamingServer[v1.AgentMessage, v
 		reconciles:   reconciles,
 	}
 	// Whole seconds from now, as the Rust Flux counts them.
-	connection.serve(messages, time.Duration(max(claims.ExpiresAt-NowMillis()/1000, 0))*time.Second)
+	connection.serve(messages, ended, time.Duration(max(claims.ExpiresAt-NowMillis()/1000, 0))*time.Second)
 	s.registry.Remove(hello.ServerId, connectionID)
 	s.reporter.Disconnected(hello.ServerId, connectionID)
 	outbound.Close()
@@ -239,26 +246,26 @@ func (c *streamConnection) ack(eventID string) bool {
 
 // serve handles the messages of the stream until it ends, a heartbeat is
 // late, or the credential expires.
-func (c *streamConnection) serve(messages <-chan inbound, credentialLifetime time.Duration) {
+func (c *streamConnection) serve(messages <-chan *v1.AgentMessage, ended <-chan error, credentialLifetime time.Duration) {
 	credentialExpiry := time.NewTimer(max(credentialLifetime, 0))
 	defer credentialExpiry.Stop()
 	heartbeatTimeout := 3 * heartbeatIntervalSeconds * time.Second
 	for {
 		timeout := time.NewTimer(heartbeatTimeout)
-		var received inbound
+		var received *v1.AgentMessage
 		select {
 		case <-credentialExpiry.C:
 			timeout.Stop()
 			return
 		case <-timeout.C:
 			return
+		case <-ended:
+			timeout.Stop()
+			return
 		case received = <-messages:
 			timeout.Stop()
 		}
-		if received.err != nil {
-			return
-		}
-		if !c.handle(received.message) {
+		if !c.handle(received) {
 			return
 		}
 	}
