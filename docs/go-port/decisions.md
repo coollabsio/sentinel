@@ -12,3 +12,9 @@
 | 8 | 2026-12-07 | protocol+flux | 63/63 tests; 133 bodies + 35 routes byte-equal vs Rust flux binary | notes/flux.md |
 | 9 | 2026-12-07 | diff-http | 384 cases, 39/39 routes, Rust vs Rust PASS, 3 planted mismatches FAIL | notes/diff-http.md |
 | 10 | 2026-12-07 | api (todo) | 405 must be empty body like Rust; docker-unreachable push-payload error text differs | notes/diff-http.md |
+| 11 | 2026-12-07 | collector | sysinfo formulas reproduced; goldens from real Rust code under fake /proc, float bits equal | internal/collector/testdata/sysinfo |
+| 12 | 2026-12-07 | push | payload byte-identical (serde keys sorted, `3.0` floats); connection error text differs | notes/push.md |
+| 13 | 2026-12-07 | logarchive | live Docker run: Rust and Go archive trees byte-identical (rotation, TTY, OOM, resume) | notes/logarchive.md |
+| 14 | 2026-12-07 | traffic | woothee-go differed on 436/30,778 UAs -> ported Rust woothee; sketches + pipeline equal to Rust goldens | notes/traffic.md |
+| 15 | 2026-12-07 | control | split: core + net, ingress, workload, transfer, images subpackages; core 56 tests | notes/control-split.md |
+| 16 | 2026-12-07 | swap (todo) | Rust oracle programs in testdata (collector, traffic) need cargo; keep goldens, drop or archive oracles at W5 | |
