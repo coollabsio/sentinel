@@ -98,3 +98,18 @@ regenerate it after the bump (CI fails until you do).
    - Builds multi-arch Docker images tagged with version
    - Pushes to Docker Hub (`coollabsio/sentinel`) and GHCR
    - Sends Discord notification (production channel)
+
+## Go build (side-by-side testing)
+
+`cmd/` and `internal/` hold a Go port with the same behavior (see
+`docs/go-port/`). The Rust build stays the default image. The Go build ships
+from the same workflows as extra tags: `main-go` and `main-<sha>-go` on every
+merge to `main`, and `<version>-go` on a release (`Dockerfile.golang`).
+
+Until one implementation is chosen, port every behavior change to both:
+
+- `scripts/go-port/test-parity.sh` (CI job `go`) fails when a Rust test has
+  no Go test with the same name (`Test<PascalCase>`).
+- CI job `diff-http` compares both binaries on every `openapi.json` route.
+- Bump `internal/version/version.go` `Package` together with `Cargo.toml`;
+  a Go test fails when they differ.

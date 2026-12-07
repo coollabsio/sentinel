@@ -72,6 +72,24 @@ jobs:
           labels: |
             coolify.managed=true
 
+      # Go build of the same commit (docs/go-port/), for side-by-side testing.
+      # No VERSION build arg, for the same reason as above: the Go image must
+      # report the numeric release version, or Coolify restarts it in a loop.
+      - name: Build and Push Go Image (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.golang
+          platforms: ${{ matrix.platform }}
+          push: true
+          cache-from: type=gha,scope=sentinel-go-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=sentinel-go-${{ matrix.arch }}
+          tags: |
+            ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-go-${{ matrix.arch }}
+            ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-${{ matrix.arch }}
+          labels: |
+            coolify.managed=true
+
       - name: Build and Push Host Artifact (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:
@@ -142,6 +160,14 @@ jobs:
           ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-aarch64 \
           --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main \
           --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}
+
+      - name: Create & publish Go image manifest
+        run: |
+          docker buildx imagetools create \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-amd64 \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go-aarch64 \
+          --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-go \
+          --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:main-${{ env.SHORT_SHA }}-go
 
       - name: Create & publish host artifact manifest
         run: |

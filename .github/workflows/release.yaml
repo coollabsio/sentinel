@@ -75,6 +75,27 @@ jobs:
           labels: |
             coolify.managed=true
 
+      # Go build of the same release (docs/go-port/), tagged <version>-go for
+      # side-by-side testing. VERSION stays the plain release version: a
+      # suffix such as "-go" sorts below the release in PHP's version_compare,
+      # and Coolify would replace the image with the Rust one.
+      - name: Build and Push Go Image (${{ matrix.arch }})
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.golang
+          platforms: ${{ matrix.platform }}
+          push: true
+          build-args: |
+            VERSION=${{ steps.version.outputs.VERSION }}
+          cache-from: type=gha,scope=sentinel-go-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=sentinel-go-${{ matrix.arch }}
+          tags: |
+            ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-${{ matrix.arch }}
+            ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-${{ matrix.arch }}
+          labels: |
+            coolify.managed=true
+
       - name: Build and Push Host Artifact (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:
@@ -154,6 +175,13 @@ jobs:
           ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-aarch64 \
           --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}
 
+      - name: Create & publish Go image manifest on ${{ env.GITHUB_REGISTRY }}
+        run: |
+          docker buildx imagetools create \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-amd64 \
+          ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-aarch64 \
+          --tag ${{ env.GITHUB_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go
+
       - name: Update latest manifest on ${{ env.GITHUB_REGISTRY }}
         if: ${{ !github.event.release.prerelease }}
         run: |
@@ -192,6 +220,13 @@ jobs:
           ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-amd64 \
           ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-aarch64 \
           --tag ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}
+
+      - name: Create & publish Go image manifest on ${{ env.DOCKER_REGISTRY }}
+        run: |
+          docker buildx imagetools create \
+          ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-amd64 \
+          ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go-aarch64 \
+          --tag ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.version.outputs.VERSION }}-go
 
       - name: Update latest manifest on ${{ env.DOCKER_REGISTRY }}
         if: ${{ !github.event.release.prerelease }}
