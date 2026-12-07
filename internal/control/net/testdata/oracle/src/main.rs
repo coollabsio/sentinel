@@ -97,6 +97,8 @@ mod types {
         pub ingress_rules: Vec<FirewallIngressRule>,
         pub stack_rules: Vec<FirewallStackRule>,
         pub published_ports: Vec<FirewallPublishedPort>,
+        pub ingress_process_rules: Vec<FirewallIngressRule>,
+        pub outbound_blocked_ips: Vec<String>,
     }
     #[derive(Debug, Clone, Default, Deserialize)]
     #[serde(default)]

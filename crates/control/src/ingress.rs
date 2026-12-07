@@ -953,6 +953,12 @@ fn install_caddy() -> Result<bool, String> {
     result.map(|()| true)
 }
 
+/// Creates the Caddy service user when it is missing, and returns its uid.
+pub(crate) fn ensure_ingress_uid() -> Result<u32, String> {
+    ensure_ingress_user()?;
+    crate::ingress_tls::ingress_owner().map(|(uid, _)| uid)
+}
+
 fn ensure_ingress_user() -> Result<(), String> {
     if Command::new("id")
         .args(["-u", INGRESS_USER])

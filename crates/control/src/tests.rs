@@ -663,6 +663,8 @@ async fn sends_assignment_request_with_existing_identity_and_protocol_contract()
             "ingress.routes.v2",
             "ingress.route_options.v1",
             "network.firewall.published_ports.v1",
+            "network.firewall.ingress_process.v1",
+            "network.firewall.outbound.v1",
             "network.published_ports.local.v1",
             "image.build.v1",
             "image.build.private_git.v1",

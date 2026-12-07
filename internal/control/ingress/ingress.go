@@ -258,6 +258,16 @@ func installCaddy() (bool, error) {
 	return true, nil
 }
 
+// EnsureUID creates the Caddy service user when it is missing, and returns
+// its uid.
+func EnsureUID() (uint32, error) {
+	if err := ensureIngressUser(); err != nil {
+		return 0, err
+	}
+	uid, _, err := ingressOwner()
+	return uint32(uid), err
+}
+
 func ensureIngressUser() error {
 	if exec.Command("id", "-u", ingressUser).Run() == nil {
 		return nil

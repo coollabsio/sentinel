@@ -5496,8 +5496,16 @@ type FirewallReconcileRequest struct {
 	// At most 1000, unique by protocol and host port. Needs
 	// `network.firewall.published_ports.v1`.
 	PublishedPorts []*FirewallPublishedPort `protobuf:"bytes,12,rep,name=published_ports,json=publishedPorts,proto3" json:"published_ports,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Workload ports that only the Caddy ingress process of this Node may
+	// connect to, in the output chain. In `workload_cidrs`, at most 100000.
+	// Needs `network.firewall.ingress_process.v1`.
+	IngressProcessRules []*FirewallIngressRule `protobuf:"bytes,13,rep,name=ingress_process_rules,json=ingressProcessRules,proto3" json:"ingress_process_rules,omitempty"`
+	// Workload addresses whose new connections to addresses outside
+	// `workload_cidrs` are dropped. In `workload_cidrs`, at most 100000.
+	// Needs `network.firewall.outbound.v1`.
+	OutboundBlockedIps []string `protobuf:"bytes,14,rep,name=outbound_blocked_ips,json=outboundBlockedIps,proto3" json:"outbound_blocked_ips,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *FirewallReconcileRequest) Reset() {
@@ -5603,6 +5611,20 @@ func (x *FirewallReconcileRequest) GetStackRules() []*FirewallStackRule {
 func (x *FirewallReconcileRequest) GetPublishedPorts() []*FirewallPublishedPort {
 	if x != nil {
 		return x.PublishedPorts
+	}
+	return nil
+}
+
+func (x *FirewallReconcileRequest) GetIngressProcessRules() []*FirewallIngressRule {
+	if x != nil {
+		return x.IngressProcessRules
+	}
+	return nil
+}
+
+func (x *FirewallReconcileRequest) GetOutboundBlockedIps() []string {
+	if x != nil {
+		return x.OutboundBlockedIps
 	}
 	return nil
 }
@@ -11184,7 +11206,7 @@ const file_control_proto_rawDesc = "" +
 	"\thost_port\x18\x02 \x01(\rR\bhostPort\x12%\n" +
 	"\x0edestination_ip\x18\x03 \x01(\tR\rdestinationIp\x12%\n" +
 	"\x0econtainer_port\x18\x04 \x01(\rR\rcontainerPort\x12!\n" +
-	"\fsource_cidrs\x18\x05 \x03(\tR\vsourceCidrs\"\xfd\x04\n" +
+	"\fsource_cidrs\x18\x05 \x03(\tR\vsourceCidrs\"\x95\x06\n" +
 	"\x18FirewallReconcileRequest\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x04R\brevision\x12%\n" +
 	"\x0ewireguard_port\x18\x02 \x01(\rR\rwireguardPort\x12!\n" +
@@ -11197,7 +11219,9 @@ const file_control_proto_rawDesc = "" +
 	"\rlocal_node_ip\x18\t \x01(\tR\vlocalNodeIp\x12O\n" +
 	"\vstack_rules\x18\v \x03(\v2..coolify.sentinel.control.v1.FirewallStackRuleR\n" +
 	"stackRules\x12[\n" +
-	"\x0fpublished_ports\x18\f \x03(\v22.coolify.sentinel.control.v1.FirewallPublishedPortR\x0epublishedPortsJ\x04\b\n" +
+	"\x0fpublished_ports\x18\f \x03(\v22.coolify.sentinel.control.v1.FirewallPublishedPortR\x0epublishedPorts\x12d\n" +
+	"\x15ingress_process_rules\x18\r \x03(\v20.coolify.sentinel.control.v1.FirewallIngressRuleR\x13ingressProcessRules\x120\n" +
+	"\x14outbound_blocked_ips\x18\x0e \x03(\tR\x12outboundBlockedIpsJ\x04\b\n" +
 	"\x10\vR\vregistry_ip\"\xac\x01\n" +
 	"\x17FirewallReconcileResult\x12H\n" +
 	"\x05state\x18\x01 \x01(\v22.coolify.sentinel.control.v1.FirewallInspectResultR\x05state\x12\x18\n" +
@@ -11940,43 +11964,44 @@ var file_control_proto_depIdxs = []int32{
 	55,  // 104: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
 	56,  // 105: coolify.sentinel.control.v1.FirewallReconcileRequest.stack_rules:type_name -> coolify.sentinel.control.v1.FirewallStackRule
 	57,  // 106: coolify.sentinel.control.v1.FirewallReconcileRequest.published_ports:type_name -> coolify.sentinel.control.v1.FirewallPublishedPort
-	53,  // 107: coolify.sentinel.control.v1.FirewallReconcileResult.state:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
-	61,  // 108: coolify.sentinel.control.v1.CorrosionReconcileResult.state:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
-	2,   // 109: coolify.sentinel.control.v1.LogsReadRequest.source:type_name -> coolify.sentinel.control.v1.LogSource
-	121, // 110: coolify.sentinel.control.v1.LogEvent.fields:type_name -> coolify.sentinel.control.v1.LogEvent.FieldsEntry
-	2,   // 111: coolify.sentinel.control.v1.LogsReadResult.source:type_name -> coolify.sentinel.control.v1.LogSource
-	65,  // 112: coolify.sentinel.control.v1.LogsReadResult.events:type_name -> coolify.sentinel.control.v1.LogEvent
-	73,  // 113: coolify.sentinel.control.v1.IngressReconcileRequest.routes:type_name -> coolify.sentinel.control.v1.IngressRoute
-	72,  // 114: coolify.sentinel.control.v1.IngressReconcileRequest.names:type_name -> coolify.sentinel.control.v1.WorkloadName
-	74,  // 115: coolify.sentinel.control.v1.IngressRoute.request_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
-	74,  // 116: coolify.sentinel.control.v1.IngressRoute.response_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
-	122, // 117: coolify.sentinel.control.v1.ImageBuildRequest.build_args:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
-	123, // 118: coolify.sentinel.control.v1.ImageBuildRequest.build_secrets:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
-	92,  // 119: coolify.sentinel.control.v1.VolumeServeResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeUsage
-	96,  // 120: coolify.sentinel.control.v1.VolumeBackupRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
-	97,  // 121: coolify.sentinel.control.v1.VolumeBackupResult.parts:type_name -> coolify.sentinel.control.v1.VolumeBackupPart
-	96,  // 122: coolify.sentinel.control.v1.DatabaseDumpRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
-	109, // 123: coolify.sentinel.control.v1.TerminalInput.resize:type_name -> coolify.sentinel.control.v1.TerminalSize
-	111, // 124: coolify.sentinel.control.v1.TerminalOutput.exit:type_name -> coolify.sentinel.control.v1.TerminalExit
-	113, // 125: coolify.sentinel.control.v1.WorkloadReconcileRequest.puts:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
-	3,   // 126: coolify.sentinel.control.v1.WorkloadSetEntry.desired_state:type_name -> coolify.sentinel.control.v1.WorkloadDesiredState
-	28,  // 127: coolify.sentinel.control.v1.WorkloadSetEntry.deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployRequest
-	114, // 128: coolify.sentinel.control.v1.WorkloadSetEntry.published_ports:type_name -> coolify.sentinel.control.v1.WorkloadPublishedPort
-	116, // 129: coolify.sentinel.control.v1.WorkloadReconcileResult.statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	4,   // 130: coolify.sentinel.control.v1.WorkloadStatus.status:type_name -> coolify.sentinel.control.v1.WorkloadStatusValue
-	118, // 131: coolify.sentinel.control.v1.StoredWorkloadSet.entries:type_name -> coolify.sentinel.control.v1.StoredWorkloadEntry
-	116, // 132: coolify.sentinel.control.v1.StoredWorkloadSet.removed_statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	113, // 133: coolify.sentinel.control.v1.StoredWorkloadEntry.entry:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
-	116, // 134: coolify.sentinel.control.v1.StoredWorkloadEntry.status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	7,   // 135: coolify.sentinel.control.v1.Agent.Stream:input_type -> coolify.sentinel.control.v1.AgentMessage
-	5,   // 136: coolify.sentinel.control.v1.Agent.Download:input_type -> coolify.sentinel.control.v1.DownloadRequest
-	8,   // 137: coolify.sentinel.control.v1.Agent.Stream:output_type -> coolify.sentinel.control.v1.ControlMessage
-	6,   // 138: coolify.sentinel.control.v1.Agent.Download:output_type -> coolify.sentinel.control.v1.DownloadChunk
-	137, // [137:139] is the sub-list for method output_type
-	135, // [135:137] is the sub-list for method input_type
-	135, // [135:135] is the sub-list for extension type_name
-	135, // [135:135] is the sub-list for extension extendee
-	0,   // [0:135] is the sub-list for field type_name
+	55,  // 107: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_process_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
+	53,  // 108: coolify.sentinel.control.v1.FirewallReconcileResult.state:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
+	61,  // 109: coolify.sentinel.control.v1.CorrosionReconcileResult.state:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
+	2,   // 110: coolify.sentinel.control.v1.LogsReadRequest.source:type_name -> coolify.sentinel.control.v1.LogSource
+	121, // 111: coolify.sentinel.control.v1.LogEvent.fields:type_name -> coolify.sentinel.control.v1.LogEvent.FieldsEntry
+	2,   // 112: coolify.sentinel.control.v1.LogsReadResult.source:type_name -> coolify.sentinel.control.v1.LogSource
+	65,  // 113: coolify.sentinel.control.v1.LogsReadResult.events:type_name -> coolify.sentinel.control.v1.LogEvent
+	73,  // 114: coolify.sentinel.control.v1.IngressReconcileRequest.routes:type_name -> coolify.sentinel.control.v1.IngressRoute
+	72,  // 115: coolify.sentinel.control.v1.IngressReconcileRequest.names:type_name -> coolify.sentinel.control.v1.WorkloadName
+	74,  // 116: coolify.sentinel.control.v1.IngressRoute.request_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
+	74,  // 117: coolify.sentinel.control.v1.IngressRoute.response_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
+	122, // 118: coolify.sentinel.control.v1.ImageBuildRequest.build_args:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
+	123, // 119: coolify.sentinel.control.v1.ImageBuildRequest.build_secrets:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
+	92,  // 120: coolify.sentinel.control.v1.VolumeServeResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeUsage
+	96,  // 121: coolify.sentinel.control.v1.VolumeBackupRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
+	97,  // 122: coolify.sentinel.control.v1.VolumeBackupResult.parts:type_name -> coolify.sentinel.control.v1.VolumeBackupPart
+	96,  // 123: coolify.sentinel.control.v1.DatabaseDumpRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
+	109, // 124: coolify.sentinel.control.v1.TerminalInput.resize:type_name -> coolify.sentinel.control.v1.TerminalSize
+	111, // 125: coolify.sentinel.control.v1.TerminalOutput.exit:type_name -> coolify.sentinel.control.v1.TerminalExit
+	113, // 126: coolify.sentinel.control.v1.WorkloadReconcileRequest.puts:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
+	3,   // 127: coolify.sentinel.control.v1.WorkloadSetEntry.desired_state:type_name -> coolify.sentinel.control.v1.WorkloadDesiredState
+	28,  // 128: coolify.sentinel.control.v1.WorkloadSetEntry.deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployRequest
+	114, // 129: coolify.sentinel.control.v1.WorkloadSetEntry.published_ports:type_name -> coolify.sentinel.control.v1.WorkloadPublishedPort
+	116, // 130: coolify.sentinel.control.v1.WorkloadReconcileResult.statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	4,   // 131: coolify.sentinel.control.v1.WorkloadStatus.status:type_name -> coolify.sentinel.control.v1.WorkloadStatusValue
+	118, // 132: coolify.sentinel.control.v1.StoredWorkloadSet.entries:type_name -> coolify.sentinel.control.v1.StoredWorkloadEntry
+	116, // 133: coolify.sentinel.control.v1.StoredWorkloadSet.removed_statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	113, // 134: coolify.sentinel.control.v1.StoredWorkloadEntry.entry:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
+	116, // 135: coolify.sentinel.control.v1.StoredWorkloadEntry.status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	7,   // 136: coolify.sentinel.control.v1.Agent.Stream:input_type -> coolify.sentinel.control.v1.AgentMessage
+	5,   // 137: coolify.sentinel.control.v1.Agent.Download:input_type -> coolify.sentinel.control.v1.DownloadRequest
+	8,   // 138: coolify.sentinel.control.v1.Agent.Stream:output_type -> coolify.sentinel.control.v1.ControlMessage
+	6,   // 139: coolify.sentinel.control.v1.Agent.Download:output_type -> coolify.sentinel.control.v1.DownloadChunk
+	138, // [138:140] is the sub-list for method output_type
+	136, // [136:138] is the sub-list for method input_type
+	136, // [136:136] is the sub-list for extension type_name
+	136, // [136:136] is the sub-list for extension extendee
+	0,   // [0:136] is the sub-list for field type_name
 }
 
 func init() { file_control_proto_init() }

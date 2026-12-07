@@ -12,6 +12,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control"
 	"github.com/coollabsio/sentinel/internal/control/host"
+	"github.com/coollabsio/sentinel/internal/control/ingress"
 	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
 )
 
@@ -359,6 +360,8 @@ func invalidFirewall(request *controlv1.FirewallReconcileRequest) bool {
 		slices.ContainsFunc(workloadCIDRs, func(cidr string) bool { return !validIPv4CIDR(cidr) }) ||
 		len(request.GetRules()) > 100_000 ||
 		len(request.GetIngressRules()) > 100_000 ||
+		len(request.GetIngressProcessRules()) > 100_000 ||
+		len(request.GetOutboundBlockedIps()) > 100_000 ||
 		len(request.GetStackRules()) > 100_000 {
 		return true
 	}
@@ -392,10 +395,28 @@ func invalidFirewall(request *controlv1.FirewallReconcileRequest) bool {
 			return true
 		}
 	}
+	for _, rule := range request.GetIngressProcessRules() {
+		if !workloadAddress(rule.GetDestinationIp()) ||
+			(rule.GetProtocol() != "tcp" && rule.GetProtocol() != "udp") ||
+			rule.GetPort() == 0 || rule.GetPort() > 65_535 {
+			return true
+		}
+	}
+	for _, ip := range request.GetOutboundBlockedIps() {
+		if !workloadAddress(ip) {
+			return true
+		}
+	}
 	return false
 }
 
 func renderFirewall(request *controlv1.FirewallReconcileRequest) (string, error) {
+	return renderFirewallWith(request, nil)
+}
+
+// renderFirewallWith is the firewall snapshot. ingressUID is the uid of the
+// Caddy ingress user; without it, the ingress process rules allow nothing.
+func renderFirewallWith(request *controlv1.FirewallReconcileRequest, ingressUID *uint32) (string, error) {
 	if invalidFirewall(request) {
 		return "", errors.New("The firewall configuration is invalid.")
 	}
@@ -484,6 +505,33 @@ func renderFirewall(request *controlv1.FirewallReconcileRequest) (string, error)
 		forwardIngress = append(forwardIngress, fmt.Sprintf("ip saddr != @workload_networks ip daddr %s %s dport %d accept;", rule.GetDestinationIp(), rule.GetProtocol(), rule.GetPort()))
 		outputIngress = append(outputIngress, fmt.Sprintf("ip daddr %s %s dport %d accept;", rule.GetDestinationIp(), rule.GetProtocol(), rule.GetPort()))
 	}
+	// Only the Caddy process reaches these ports from the Node, not root
+	// shells or other host processes. The uid is numeric: nft resolves a user
+	// name when it loads the table.
+	type processRule struct {
+		ip, protocol string
+		port         uint32
+	}
+	var processRules []processRule
+	for _, rule := range request.GetIngressProcessRules() {
+		processRules = append(processRules, processRule{rule.GetDestinationIp(), rule.GetProtocol(), rule.GetPort()})
+	}
+	slices.SortFunc(processRules, func(a, b processRule) int {
+		return cmp.Or(strings.Compare(a.ip, b.ip), strings.Compare(a.protocol, b.protocol), cmp.Compare(a.port, b.port))
+	})
+	processRules = slices.Compact(processRules)
+	var outputIngressProcess strings.Builder
+	if ingressUID != nil {
+		for _, rule := range processRules {
+			fmt.Fprintf(&outputIngressProcess, "meta skuid %d ip daddr %s %s dport %d accept; ", *ingressUID, rule.ip, rule.protocol, rule.port)
+		}
+	}
+	// New connections from these workloads to anything outside the workload
+	// networks. Replies and workload-to-workload traffic keep their rules.
+	var forwardOutbound string
+	if blocked := sortedUnique(request.GetOutboundBlockedIps()); len(blocked) > 0 {
+		forwardOutbound = fmt.Sprintf("ip saddr { %s } ip daddr != @workload_networks drop; ", strings.Join(blocked, ", "))
+	}
 
 	// Rootless BuildKit runs the RUN steps of a build in the network
 	// namespace of the host, as uids of the build range. They must not reach
@@ -501,12 +549,12 @@ func renderFirewall(request *controlv1.FirewallReconcileRequest) (string, error)
 	fmt.Fprintf(&b, " set workload_networks { type ipv4_addr; flags interval; elements = { %s } }\n", elements)
 	fmt.Fprintf(&b, " chain input { type filter hook input priority -5; policy accept; ct state established,related accept; udp dport %d accept; ip saddr @workload_networks udp dport 53 accept; ip saddr @workload_networks tcp dport 53 accept; ip saddr %s udp dport 8787 accept; ip saddr %[3]s ip daddr %[3]s udp dport 53 accept; ip saddr %[3]s ip daddr %[3]s tcp dport 53 accept; ip saddr %[3]s ip daddr %[3]s tcp dport 8080 accept; ip saddr %[2]s drop; iifname \"%[4]s\" ip saddr != %[2]s ip saddr != @workload_networks drop; ip saddr @workload_networks drop; }\n",
 		request.GetWireguardPort(), clusterCIDR, localNodeIP, iface)
-	fmt.Fprintf(&b, " chain forward { type filter hook forward priority -5; policy accept; ct state established,related accept; %s %s%s %sct mark & %s == %[5]s accept; ip saddr @workload_networks ip daddr @workload_networks drop; ip saddr @workload_networks ip daddr %s drop; ip saddr != @workload_networks ip daddr @workload_networks drop; }\n",
-		strings.Join(allowRules, " "), stackAllow.String(), strings.Join(forwardIngress, " "), forwardPublished.String(), LocalPortMark, clusterCIDR)
+	fmt.Fprintf(&b, " chain forward { type filter hook forward priority -5; policy accept; ct state established,related accept; %s%s %s%s %sct mark & %s == %[6]s accept; ip saddr @workload_networks ip daddr @workload_networks drop; ip saddr @workload_networks ip daddr %s drop; ip saddr != @workload_networks ip daddr @workload_networks drop; }\n",
+		forwardOutbound, strings.Join(allowRules, " "), stackAllow.String(), strings.Join(forwardIngress, " "), forwardPublished.String(), LocalPortMark, clusterCIDR)
 	fmt.Fprintf(&b, " chain %s { type nat hook postrouting priority srcnat - 5; policy accept; oifname \"%s\" ip saddr @workload_networks ip daddr @workload_networks snat ip to ip saddr; }\n",
 		meshNATChain, iface)
-	fmt.Fprintf(&b, " chain output { type filter hook output priority -5; policy accept; ct state established,related accept; %s ip daddr %s udp dport 8787 accept; ip daddr %s udp dport 53 accept; ip daddr %[3]s tcp dport 53 accept; ip daddr %[3]s tcp dport 8080 accept; %s %s %sct mark & %s == %[7]s accept; ip daddr %[2]s drop; ip daddr @workload_networks drop; }\n",
-		buildDrop, clusterCIDR, localNodeIP, strings.Join(outputAllowRules, " "), strings.Join(outputIngress, " "), outputPublished.String(), LocalPortMark)
+	fmt.Fprintf(&b, " chain output { type filter hook output priority -5; policy accept; ct state established,related accept; %s ip daddr %s udp dport 8787 accept; ip daddr %s udp dport 53 accept; ip daddr %[3]s tcp dport 53 accept; ip daddr %[3]s tcp dport 8080 accept; %s %s %s%sct mark & %s == %[8]s accept; ip daddr %[2]s drop; ip daddr @workload_networks drop; }\n",
+		buildDrop, clusterCIDR, localNodeIP, strings.Join(outputAllowRules, " "), strings.Join(outputIngress, " "), outputIngressProcess.String(), outputPublished.String(), LocalPortMark)
 	b.WriteString("}\n")
 	fmt.Fprintf(&b, "table bridge %s {\n", nftBridge)
 	fmt.Fprintf(&b, " set workload_networks { type ipv4_addr; flags interval; elements = { %s } }\n", elements)
@@ -519,7 +567,17 @@ func renderFirewall(request *controlv1.FirewallReconcileRequest) (string, error)
 
 func reconcileFirewall(u *unit, request *controlv1.FirewallReconcileRequest) (*controlv1.FirewallReconcileResult, error) {
 	root := u.root
-	snapshot, err := renderFirewall(request)
+	// The firewall runs before `ingress.reconcile.v1`, so the Caddy user may
+	// not exist yet.
+	var ingressUID *uint32
+	if isHost(root) && len(request.GetIngressProcessRules()) > 0 {
+		uid, err := ingress.EnsureUID()
+		if err != nil {
+			return nil, err
+		}
+		ingressUID = &uid
+	}
+	snapshot, err := renderFirewallWith(request, ingressUID)
 	if err != nil {
 		return nil, err
 	}

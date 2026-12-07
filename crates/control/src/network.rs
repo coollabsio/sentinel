@@ -656,6 +656,22 @@ pub(crate) fn clear_stale_port_entries(ports: &[(&str, u32, &str)]) {
 }
 
 pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<String, String> {
+    render_firewall_with(request, None)
+}
+
+/// The firewall snapshot. `ingress_uid` is the uid of the Caddy ingress user;
+/// without it, `ingress_process_rules` allow nothing.
+pub(crate) fn render_firewall_with(
+    request: &FirewallReconcileRequest,
+    ingress_uid: Option<u32>,
+) -> Result<String, String> {
+    let workload_address = |ip: &str| {
+        ip.parse::<std::net::Ipv4Addr>().is_ok()
+            && request
+                .workload_cidrs
+                .iter()
+                .any(|cidr| ipv4_in_cidr(ip, cidr))
+    };
     if request.revision == 0
         || request.wireguard_port == 0
         || !valid_ipv4_cidr(&request.cluster_cidr)
@@ -669,6 +685,8 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
             .any(|cidr| !valid_ipv4_cidr(cidr))
         || request.rules.len() > 100_000
         || request.ingress_rules.len() > 100_000
+        || request.ingress_process_rules.len() > 100_000
+        || request.outbound_blocked_ips.len() > 100_000
         || request.stack_rules.len() > 100_000
         || request.stack_rules.iter().any(|rule| {
             [&rule.source_ip, &rule.destination_ip]
@@ -709,6 +727,16 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
                     .iter()
                     .any(|cidr| ipv4_in_cidr(&rule.destination_ip, cidr))
         })
+        || request.ingress_process_rules.iter().any(|rule| {
+            !workload_address(&rule.destination_ip)
+                || !matches!(rule.protocol.as_str(), "tcp" | "udp")
+                || rule.port == 0
+                || rule.port > 65_535
+        })
+        || request
+            .outbound_blocked_ips
+            .iter()
+            .any(|ip| !workload_address(ip))
     {
         return Err("The firewall configuration is invalid.".into());
     }
@@ -853,6 +881,49 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
         })
         .collect::<Vec<_>>()
         .join(" ");
+    // Only the Caddy process reaches these ports from the Node, not root
+    // shells or other host processes. The uid is numeric: nft resolves a user
+    // name when it loads the table.
+    let mut ingress_process_rules = request
+        .ingress_process_rules
+        .iter()
+        .map(|rule| {
+            (
+                rule.destination_ip.as_str(),
+                rule.protocol.as_str(),
+                rule.port,
+            )
+        })
+        .collect::<Vec<_>>();
+    ingress_process_rules.sort_unstable();
+    ingress_process_rules.dedup();
+    let output_ingress_process_rules = ingress_uid
+        .map(|uid| {
+            ingress_process_rules
+                .iter()
+                .map(|(destination, protocol, port)| {
+                    format!(
+                        "meta skuid {uid} ip daddr {destination} {protocol} dport {port} accept; "
+                    )
+                })
+                .collect::<String>()
+        })
+        .unwrap_or_default();
+    // New connections from these workloads to anything outside the workload
+    // networks. Replies and workload-to-workload traffic keep their rules.
+    let outbound_blocked = request
+        .outbound_blocked_ips
+        .iter()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    let forward_outbound_rules = if outbound_blocked.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "ip saddr {{ {} }} ip daddr != @workload_networks drop; ",
+            outbound_blocked.into_iter().collect::<Vec<_>>().join(", ")
+        )
+    };
 
     let local_node_ip = &request.local_node_ip;
     // Rootless BuildKit runs the `RUN` steps of a build in the network
@@ -879,9 +950,9 @@ pub(crate) fn render_firewall(request: &FirewallReconcileRequest) -> Result<Stri
         "table inet {COOLIFY_NFT_TABLE} {{
  set workload_networks {{ type ipv4_addr; flags interval; elements = {{ {elements} }} }}
  chain input {{ type filter hook input priority -5; policy accept; ct state established,related accept; udp dport {} accept; ip saddr @workload_networks udp dport 53 accept; ip saddr @workload_networks tcp dport 53 accept; ip saddr {} udp dport 8787 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} udp dport 53 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} tcp dport 53 accept; ip saddr {local_node_ip} ip daddr {local_node_ip} tcp dport 8080 accept; ip saddr {} drop; iifname \"{}\" ip saddr != {} ip saddr != @workload_networks drop; ip saddr @workload_networks drop; }}
- chain forward {{ type filter hook forward priority -5; policy accept; ct state established,related accept; {allow_rules} {stack_allow_rules}{forward_ingress_rules} {forward_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip saddr @workload_networks ip daddr @workload_networks drop; ip saddr @workload_networks ip daddr {} drop; ip saddr != @workload_networks ip daddr @workload_networks drop; }}
+ chain forward {{ type filter hook forward priority -5; policy accept; ct state established,related accept; {forward_outbound_rules}{allow_rules} {stack_allow_rules}{forward_ingress_rules} {forward_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip saddr @workload_networks ip daddr @workload_networks drop; ip saddr @workload_networks ip daddr {} drop; ip saddr != @workload_networks ip daddr @workload_networks drop; }}
  chain {MESH_NAT_CHAIN} {{ type nat hook postrouting priority srcnat - 5; policy accept; oifname \"{}\" ip saddr @workload_networks ip daddr @workload_networks snat ip to ip saddr; }}
- chain output {{ type filter hook output priority -5; policy accept; ct state established,related accept; {build_drop_rules} ip daddr {} udp dport 8787 accept; ip daddr {local_node_ip} udp dport 53 accept; ip daddr {local_node_ip} tcp dport 53 accept; ip daddr {local_node_ip} tcp dport 8080 accept; {output_allow_rules} {output_ingress_rules} {output_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip daddr {} drop; ip daddr @workload_networks drop; }}
+ chain output {{ type filter hook output priority -5; policy accept; ct state established,related accept; {build_drop_rules} ip daddr {} udp dport 8787 accept; ip daddr {local_node_ip} udp dport 53 accept; ip daddr {local_node_ip} tcp dport 53 accept; ip daddr {local_node_ip} tcp dport 8080 accept; {output_allow_rules} {output_ingress_rules} {output_ingress_process_rules}{output_published_rules}ct mark & {LOCAL_PORT_MARK} == {LOCAL_PORT_MARK} accept; ip daddr {} drop; ip daddr @workload_networks drop; }}
 }}
 table bridge {COOLIFY_NFT_BRIDGE_TABLE} {{
  set workload_networks {{ type ipv4_addr; flags interval; elements = {{ {elements} }} }}
@@ -1420,7 +1491,14 @@ pub(crate) fn reconcile_firewall(
     root: &Path,
     request: &FirewallReconcileRequest,
 ) -> Result<FirewallReconcileResult, String> {
-    let snapshot = render_firewall(request)?;
+    // The firewall runs before `ingress.reconcile.v1`, so the Caddy user may
+    // not exist yet.
+    let ingress_uid = if root == Path::new("/") && !request.ingress_process_rules.is_empty() {
+        Some(crate::ingress::ensure_ingress_uid()?)
+    } else {
+        None
+    };
+    let snapshot = render_firewall_with(request, ingress_uid)?;
     let configuration_hash = hash(snapshot.as_bytes());
     let state_file = state_path(root, "firewall.state");
     let prior = read_state_file(&state_file);
@@ -3156,6 +3234,8 @@ mod tests {
             flux_probe_host: "10.240.0.1".into(),
             stack_rules: vec![],
             published_ports: vec![],
+            ingress_process_rules: vec![],
+            outbound_blocked_ips: vec![],
         })
         .unwrap();
         assert!(rendered.contains("table inet coolify_cluster"));
@@ -3886,6 +3966,8 @@ mod tests {
             ingress_rules: vec![],
             stack_rules: vec![],
             published_ports: vec![],
+            ingress_process_rules: vec![],
+            outbound_blocked_ips: vec![],
         };
         let first = reconcile_firewall(temp.path(), &request).unwrap();
         let second = reconcile_firewall(temp.path(), &request).unwrap();
@@ -4672,6 +4754,8 @@ mod tests {
             ingress_rules: vec![],
             stack_rules: vec![],
             published_ports: vec![],
+            ingress_process_rules: vec![],
+            outbound_blocked_ips: vec![],
         }
     }
 

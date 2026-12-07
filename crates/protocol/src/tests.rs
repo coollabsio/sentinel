@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn network_capabilities_are_typed_and_versioned() {
     let capabilities = NETWORK_CAPABILITIES;
-    assert_eq!(capabilities.len(), 15);
+    assert_eq!(capabilities.len(), 17);
     assert!(capabilities.contains(&CAPABILITY_PUBLISHED_PORTS_LOCAL));
     assert_eq!(
         CAPABILITY_PUBLISHED_PORTS_LOCAL,
@@ -18,6 +18,13 @@ fn network_capabilities_are_typed_and_versioned() {
         CAPABILITY_FIREWALL_PUBLISHED_PORTS,
         "network.firewall.published_ports.v1"
     );
+    assert!(capabilities.contains(&CAPABILITY_FIREWALL_INGRESS_PROCESS));
+    assert_eq!(
+        CAPABILITY_FIREWALL_INGRESS_PROCESS,
+        "network.firewall.ingress_process.v1"
+    );
+    assert!(capabilities.contains(&CAPABILITY_FIREWALL_OUTBOUND));
+    assert_eq!(CAPABILITY_FIREWALL_OUTBOUND, "network.firewall.outbound.v1");
     assert!(capabilities.contains(&CAPABILITY_INGRESS_RECONCILE));
     assert_eq!(CAPABILITY_INGRESS_RECONCILE, "ingress.reconcile.v1");
     assert!(capabilities.contains(&CAPABILITY_INGRESS_TLS));
@@ -74,6 +81,8 @@ fn network_capabilities_are_typed_and_versioned() {
         ingress_rules: vec![],
         stack_rules: vec![],
         published_ports: vec![],
+        ingress_process_rules: vec![],
+        outbound_blocked_ips: vec![],
     };
     assert_eq!(firewall.flux_probe_host, "10.240.0.1");
 

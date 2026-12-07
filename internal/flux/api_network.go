@@ -205,19 +205,21 @@ type firewallPublishedPortRequest struct {
 }
 
 type firewallReconcileRequest struct {
-	ServerID           string                         `json:"server_id"`
-	CommandID          string                         `json:"command_id"`
-	Revision           uint64                         `json:"revision"`
-	WireguardPort      uint32                         `json:"wireguard_port"`
-	ClusterCIDR        string                         `json:"cluster_cidr"`
-	LocalNodeIP        string                         `json:"local_node_ip"`
-	WireguardInterface string                         `json:"wireguard_interface"`
-	Rules              []firewallRuleRequest          `json:"rules,default"`
-	FluxProbeHost      string                         `json:"flux_probe_host,default"`
-	WorkloadCIDRs      []string                       `json:"workload_cidrs,default"`
-	IngressRules       []firewallIngressRuleRequest   `json:"ingress_rules,default"`
-	StackRules         []firewallStackRuleRequest     `json:"stack_rules,default"`
-	PublishedPorts     []firewallPublishedPortRequest `json:"published_ports,default"`
+	ServerID            string                         `json:"server_id"`
+	CommandID           string                         `json:"command_id"`
+	Revision            uint64                         `json:"revision"`
+	WireguardPort       uint32                         `json:"wireguard_port"`
+	ClusterCIDR         string                         `json:"cluster_cidr"`
+	LocalNodeIP         string                         `json:"local_node_ip"`
+	WireguardInterface  string                         `json:"wireguard_interface"`
+	Rules               []firewallRuleRequest          `json:"rules,default"`
+	FluxProbeHost       string                         `json:"flux_probe_host,default"`
+	WorkloadCIDRs       []string                       `json:"workload_cidrs,default"`
+	IngressRules        []firewallIngressRuleRequest   `json:"ingress_rules,default"`
+	StackRules          []firewallStackRuleRequest     `json:"stack_rules,default"`
+	PublishedPorts      []firewallPublishedPortRequest `json:"published_ports,default"`
+	IngressProcessRules []firewallIngressRuleRequest   `json:"ingress_process_rules,default"`
+	OutboundBlockedIPs  []string                       `json:"outbound_blocked_ips,default"`
 }
 
 func firewallReconcile(ctx context.Context, a *internalAPI, header http.Header, request *firewallReconcileRequest) (any, error) {
@@ -229,6 +231,7 @@ func firewallReconcile(ctx context.Context, a *internalAPI, header http.Header, 
 		WireguardInterface: request.WireguardInterface,
 		FluxProbeHost:      request.FluxProbeHost,
 		WorkloadCidrs:      request.WorkloadCIDRs,
+		OutboundBlockedIps: request.OutboundBlockedIPs,
 	}
 	for _, rule := range request.Rules {
 		payload.Rules = append(payload.Rules, &v1.FirewallRule{
@@ -258,6 +261,13 @@ func firewallReconcile(ctx context.Context, a *internalAPI, header http.Header, 
 			DestinationIp: port.DestinationIP,
 			ContainerPort: port.ContainerPort,
 			SourceCidrs:   port.SourceCIDRs,
+		})
+	}
+	for _, rule := range request.IngressProcessRules {
+		payload.IngressProcessRules = append(payload.IngressProcessRules, &v1.FirewallIngressRule{
+			DestinationIp: rule.DestinationIP,
+			Protocol:      rule.Protocol,
+			Port:          rule.Port,
 		})
 	}
 	result, err := a.dispatchNetwork(ctx, header, request.ServerID, request.CommandID, protocol.CapabilityFirewallReconcile,

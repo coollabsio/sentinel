@@ -211,6 +211,7 @@ func TestSendsAssignmentRequestWithExistingIdentityAndProtocolContract(t *testin
 		network.wireguard.key.ensure.v1 network.wireguard.inspect.v1 network.wireguard.reconcile.v1 network.firewall.inspect.v1
 		network.firewall.reconcile.v1 discovery.corrosion.inspect.v1 discovery.corrosion.reconcile.v1 ingress.reconcile.v1
 		ingress.tls.v1 ingress.tls_rotation.v1 ingress.routes.v2 ingress.route_options.v1 network.firewall.published_ports.v1
+		network.firewall.ingress_process.v1 network.firewall.outbound.v1
 		network.published_ports.local.v1 image.build.v1 image.build.private_git.v1 image.load.v1 image.serve.v1 image.fetch.v1
 		image.build.external_push.v1 image.build.external_image.v1 image.build.variables.v1 image.build.inline_dockerfile.v1
 		image.build.target.v1 image.build.static.v1 image.build.untrusted_source.v1 image.build.concurrent.v1

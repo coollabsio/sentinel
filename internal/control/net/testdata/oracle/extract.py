@@ -10,7 +10,7 @@ NAMES = [
     "validate_interface", "valid_ipv4_cidr", "ipv4_in_cidr", "validate_wireguard",
     "safe_config_value", "render_wireguard", "render_peer", "reserved_host_port",
     "ipv4_network", "published_ports", "render_published_ports", "render_local_ports",
-    "stale_port_entries", "render_firewall", "render_corrosion", "corrosion_cluster_id",
+    "stale_port_entries", "render_firewall", "render_firewall_with", "render_corrosion", "corrosion_cluster_id",
     "valid_discovery_label", "nft_transaction", "corrosion_alive_member_count",
     "discovery_reverse_zones", "reverse_dns_zones", "discovery_resolver_commands",
     "corrosion_dns_unit", "parse_wireguard_config", "parse_firewall_snapshot",

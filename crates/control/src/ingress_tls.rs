@@ -412,7 +412,7 @@ pub(crate) fn usable_key(
 }
 
 /// The UID and GID of the Caddy service user.
-fn ingress_owner() -> Result<(u32, u32), String> {
+pub(crate) fn ingress_owner() -> Result<(u32, u32), String> {
     let id = |flag: &str| {
         Command::new("id")
             .args([flag, INGRESS_USER])

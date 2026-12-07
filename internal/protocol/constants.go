@@ -44,6 +44,16 @@ const (
 	// `network.firewall.reconcile.v1` accepts `published_ports`, translated in
 	// `table ip coolify_cluster_nat` (decision 0016). Not a command.
 	CapabilityFirewallPublishedPorts = "network.firewall.published_ports.v1"
+	// `network.firewall.reconcile.v1` accepts `ingress_process_rules`: only the
+	// Caddy ingress process of the Node can connect to those workload ports.
+	// Not a command: an older Sentinel ignores the field and would not allow
+	// Caddy to reach the ports.
+	CapabilityFirewallIngressProcess = "network.firewall.ingress_process.v1"
+	// `network.firewall.reconcile.v1` accepts `outbound_blocked_ips`: the
+	// workloads at those addresses cannot open connections outside the
+	// workload networks. Not a command: an older Sentinel ignores the field and
+	// would let the workloads connect out.
+	CapabilityFirewallOutbound = "network.firewall.outbound.v1"
 	// The desired set entries accept `published_ports`: Sentinel owns the rule
 	// of a published port on the Node that runs the workload, and switches it in
 	// a rolling deploy. `published_ports` of `network.firewall.reconcile.v1`
@@ -260,7 +270,7 @@ var ExecCapabilities = [2]string{
 	CapabilityWorkloadTerminal,
 }
 
-var NetworkCapabilities = [15]string{
+var NetworkCapabilities = [17]string{
 	CapabilityClusterLeave,
 	CapabilityWireguardKeyEnsure,
 	CapabilityWireguardInspect,
@@ -275,5 +285,7 @@ var NetworkCapabilities = [15]string{
 	CapabilityIngressRoutesV2,
 	CapabilityIngressRouteOptions,
 	CapabilityFirewallPublishedPorts,
+	CapabilityFirewallIngressProcess,
+	CapabilityFirewallOutbound,
 	CapabilityPublishedPortsLocal,
 }

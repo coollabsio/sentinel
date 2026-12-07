@@ -460,6 +460,10 @@ struct FirewallReconcileApiRequest {
     stack_rules: Vec<FirewallStackRuleApiRequest>,
     #[serde(default)]
     published_ports: Vec<FirewallPublishedPortApiRequest>,
+    #[serde(default)]
+    ingress_process_rules: Vec<FirewallIngressRuleApiRequest>,
+    #[serde(default)]
+    outbound_blocked_ips: Vec<String>,
 }
 #[derive(Deserialize)]
 struct FirewallStackRuleApiRequest {
@@ -1155,6 +1159,16 @@ async fn firewall_reconcile(
                     source_cidrs: port.source_cidrs,
                 })
                 .collect(),
+            ingress_process_rules: request
+                .ingress_process_rules
+                .into_iter()
+                .map(|rule| FirewallIngressRule {
+                    destination_ip: rule.destination_ip,
+                    protocol: rule.protocol,
+                    port: rule.port,
+                })
+                .collect(),
+            outbound_blocked_ips: request.outbound_blocked_ips,
         }),
     )
     .await?;
