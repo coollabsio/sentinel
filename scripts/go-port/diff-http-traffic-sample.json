@@ -1,0 +1,2424 @@
+{
+ "breakdown": [
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 8918571,
+   "dimension": "agent",
+   "requests": 88,
+   "value": "ClaudeBot"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11413273,
+   "dimension": "agent",
+   "requests": 109,
+   "value": "GPTBot"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 51140404,
+   "dimension": "bot",
+   "requests": 503,
+   "value": "false"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 20331844,
+   "dimension": "bot",
+   "requests": 197,
+   "value": "true"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10269725,
+   "dimension": "browser",
+   "requests": 103,
+   "value": "Chrome"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11821119,
+   "dimension": "browser",
+   "requests": 115,
+   "value": "Firefox"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10617878,
+   "dimension": "browser",
+   "requests": 104,
+   "value": "HTTP Library"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9427406,
+   "dimension": "browser",
+   "requests": 92,
+   "value": "Safari"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 20331844,
+   "dimension": "browser",
+   "requests": 197,
+   "value": "misc crawler"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 8880141,
+   "dimension": "cache",
+   "requests": 94,
+   "value": "DYNAMIC"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9674805,
+   "dimension": "cache",
+   "requests": 89,
+   "value": "HIT"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10920349,
+   "dimension": "cache",
+   "requests": 102,
+   "value": "MISS"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 5851222,
+   "dimension": "country",
+   "requests": 56,
+   "value": "DE"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 5613364,
+   "dimension": "country",
+   "requests": 59,
+   "value": "HU"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 6912863,
+   "dimension": "country",
+   "requests": 66,
+   "value": "JP"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 6230453,
+   "dimension": "country",
+   "requests": 52,
+   "value": "US"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 4867393,
+   "dimension": "country",
+   "requests": 52,
+   "value": "XX"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 20331844,
+   "dimension": "device",
+   "requests": 197,
+   "value": "crawler"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10617878,
+   "dimension": "device",
+   "requests": 104,
+   "value": "misc"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 22090844,
+   "dimension": "device",
+   "requests": 218,
+   "value": "pc"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9427406,
+   "dimension": "device",
+   "requests": 92,
+   "value": "smartphone"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11928216,
+   "dimension": "ip",
+   "requests": 113,
+   "value": "192.0.2.44"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1841137,
+   "dimension": "ip",
+   "requests": 19,
+   "value": "198.51.7.12"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 2199051,
+   "dimension": "ip",
+   "requests": 19,
+   "value": "198.51.7.18"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 2451554,
+   "dimension": "ip",
+   "requests": 21,
+   "value": "198.51.7.23"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1996388,
+   "dimension": "ip",
+   "requests": 18,
+   "value": "198.51.7.25"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1933866,
+   "dimension": "ip",
+   "requests": 22,
+   "value": "198.51.7.33"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1605993,
+   "dimension": "ip",
+   "requests": 19,
+   "value": "198.51.7.38"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 2005980,
+   "dimension": "ip",
+   "requests": 18,
+   "value": "198.51.7.8"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 45510063,
+   "dimension": "ip",
+   "requests": 451,
+   "value": "__other__"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9433495,
+   "dimension": "method",
+   "requests": 90,
+   "value": "DELETE"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 28664046,
+   "dimension": "method",
+   "requests": 294,
+   "value": "GET"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11895983,
+   "dimension": "method",
+   "requests": 113,
+   "value": "HEAD"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9648539,
+   "dimension": "method",
+   "requests": 87,
+   "value": "POST"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11830185,
+   "dimension": "method",
+   "requests": 116,
+   "value": "PUT"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11821119,
+   "dimension": "os",
+   "requests": 115,
+   "value": "Linux"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10269725,
+   "dimension": "os",
+   "requests": 103,
+   "value": "Mac OSX"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 30949722,
+   "dimension": "os",
+   "requests": 301,
+   "value": "UNKNOWN"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9427406,
+   "dimension": "os",
+   "requests": 92,
+   "value": "iPhone"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 36464063,
+   "dimension": "protocol",
+   "requests": 349,
+   "value": "HTTP/1.1"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 35008185,
+   "dimension": "protocol",
+   "requests": 351,
+   "value": "HTTP/2.0"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 17476430,
+   "dimension": "referer",
+   "requests": 172,
+   "value": "https://app.example.com/a"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 19191530,
+   "dimension": "referer",
+   "requests": 189,
+   "value": "https://news.ycombinator.com/item?id=1"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 18656359,
+   "dimension": "referer",
+   "requests": 184,
+   "value": "https://www.google.com/"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 22464248,
+   "dimension": "scheme",
+   "requests": 212,
+   "value": "http"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 49008000,
+   "dimension": "scheme",
+   "requests": 488,
+   "value": "https"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 23510875,
+   "dimension": "status",
+   "requests": 234,
+   "value": "200"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 5590463,
+   "dimension": "status",
+   "requests": 55,
+   "value": "201"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 7844356,
+   "dimension": "status",
+   "requests": 75,
+   "value": "204"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 7423284,
+   "dimension": "status",
+   "requests": 64,
+   "value": "301"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 5412057,
+   "dimension": "status",
+   "requests": 52,
+   "value": "304"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 12644371,
+   "dimension": "status",
+   "requests": 125,
+   "value": "404"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 5025603,
+   "dimension": "status",
+   "requests": 50,
+   "value": "500"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 4021239,
+   "dimension": "status",
+   "requests": 45,
+   "value": "502"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 24701797,
+   "dimension": "tls",
+   "requests": 244,
+   "value": "1.2"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 24306203,
+   "dimension": "tls",
+   "requests": 244,
+   "value": "1.3"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10269725,
+   "dimension": "useragent",
+   "requests": 103,
+   "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11821119,
+   "dimension": "useragent",
+   "requests": 115,
+   "value": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 9427406,
+   "dimension": "useragent",
+   "requests": 92,
+   "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 8918571,
+   "dimension": "useragent",
+   "requests": 88,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 11413273,
+   "dimension": "useragent",
+   "requests": 109,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10617878,
+   "dimension": "useragent",
+   "requests": 104,
+   "value": "curl/8.5.0"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 844704,
+   "dimension": "agent",
+   "requests": 8,
+   "value": "ClaudeBot"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1338982,
+   "dimension": "agent",
+   "requests": 13,
+   "value": "GPTBot"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 6961146,
+   "dimension": "bot",
+   "requests": 59,
+   "value": "false"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2183686,
+   "dimension": "bot",
+   "requests": 21,
+   "value": "true"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 705878,
+   "dimension": "browser",
+   "requests": 7,
+   "value": "Chrome"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1585332,
+   "dimension": "browser",
+   "requests": 14,
+   "value": "Firefox"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1269474,
+   "dimension": "browser",
+   "requests": 12,
+   "value": "HTTP Library"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1126625,
+   "dimension": "browser",
+   "requests": 9,
+   "value": "Safari"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2183686,
+   "dimension": "browser",
+   "requests": 21,
+   "value": "misc crawler"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1056994,
+   "dimension": "cache",
+   "requests": 10,
+   "value": "DYNAMIC"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 819792,
+   "dimension": "cache",
+   "requests": 7,
+   "value": "HIT"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1506022,
+   "dimension": "cache",
+   "requests": 15,
+   "value": "MISS"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 737476,
+   "dimension": "country",
+   "requests": 8,
+   "value": "DE"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 638304,
+   "dimension": "country",
+   "requests": 7,
+   "value": "HU"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1155706,
+   "dimension": "country",
+   "requests": 9,
+   "value": "JP"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 635608,
+   "dimension": "country",
+   "requests": 6,
+   "value": "US"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 215714,
+   "dimension": "country",
+   "requests": 2,
+   "value": "XX"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2183686,
+   "dimension": "device",
+   "requests": 21,
+   "value": "crawler"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1269474,
+   "dimension": "device",
+   "requests": 12,
+   "value": "misc"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2291210,
+   "dimension": "device",
+   "requests": 21,
+   "value": "pc"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1126625,
+   "dimension": "device",
+   "requests": 9,
+   "value": "smartphone"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1034763,
+   "dimension": "ip",
+   "requests": 9,
+   "value": "192.0.2.44"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 671665,
+   "dimension": "ip",
+   "requests": 5,
+   "value": "198.51.6.11"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 798544,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.6.12"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 998759,
+   "dimension": "ip",
+   "requests": 9,
+   "value": "198.51.6.2"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 787178,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.6.3"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1044804,
+   "dimension": "ip",
+   "requests": 8,
+   "value": "198.51.6.4"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1281287,
+   "dimension": "ip",
+   "requests": 11,
+   "value": "198.51.6.7"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 934428,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.6.9"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1593404,
+   "dimension": "ip",
+   "requests": 18,
+   "value": "__other__"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 422985,
+   "dimension": "method",
+   "requests": 3,
+   "value": "DELETE"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 4900196,
+   "dimension": "method",
+   "requests": 39,
+   "value": "GET"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1570567,
+   "dimension": "method",
+   "requests": 18,
+   "value": "HEAD"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1362491,
+   "dimension": "method",
+   "requests": 13,
+   "value": "POST"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 888593,
+   "dimension": "method",
+   "requests": 7,
+   "value": "PUT"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1585332,
+   "dimension": "os",
+   "requests": 14,
+   "value": "Linux"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 705878,
+   "dimension": "os",
+   "requests": 7,
+   "value": "Mac OSX"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 3453160,
+   "dimension": "os",
+   "requests": 33,
+   "value": "UNKNOWN"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1126625,
+   "dimension": "os",
+   "requests": 9,
+   "value": "iPhone"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 4161258,
+   "dimension": "protocol",
+   "requests": 35,
+   "value": "HTTP/1.1"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 4983574,
+   "dimension": "protocol",
+   "requests": 45,
+   "value": "HTTP/2.0"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 3108723,
+   "dimension": "referer",
+   "requests": 24,
+   "value": "https://app.example.com/a"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1170405,
+   "dimension": "referer",
+   "requests": 10,
+   "value": "https://news.ycombinator.com/item?id=1"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1898855,
+   "dimension": "referer",
+   "requests": 19,
+   "value": "https://www.google.com/"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 4483975,
+   "dimension": "scheme",
+   "requests": 42,
+   "value": "http"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 4660857,
+   "dimension": "scheme",
+   "requests": 38,
+   "value": "https"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 3281981,
+   "dimension": "status",
+   "requests": 28,
+   "value": "200"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 570247,
+   "dimension": "status",
+   "requests": 4,
+   "value": "201"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 635214,
+   "dimension": "status",
+   "requests": 5,
+   "value": "204"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 553209,
+   "dimension": "status",
+   "requests": 6,
+   "value": "301"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1087152,
+   "dimension": "status",
+   "requests": 8,
+   "value": "304"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1697597,
+   "dimension": "status",
+   "requests": 16,
+   "value": "404"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 857789,
+   "dimension": "status",
+   "requests": 7,
+   "value": "500"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 461643,
+   "dimension": "status",
+   "requests": 6,
+   "value": "502"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2027785,
+   "dimension": "tls",
+   "requests": 16,
+   "value": "1.2"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 2633072,
+   "dimension": "tls",
+   "requests": 22,
+   "value": "1.3"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 705878,
+   "dimension": "useragent",
+   "requests": 7,
+   "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1585332,
+   "dimension": "useragent",
+   "requests": 14,
+   "value": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1126625,
+   "dimension": "useragent",
+   "requests": 9,
+   "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 844704,
+   "dimension": "useragent",
+   "requests": 8,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1338982,
+   "dimension": "useragent",
+   "requests": 13,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1269474,
+   "dimension": "useragent",
+   "requests": 12,
+   "value": "curl/8.5.0"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 325875,
+   "dimension": "agent",
+   "requests": 4,
+   "value": "ClaudeBot"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 720020,
+   "dimension": "agent",
+   "requests": 6,
+   "value": "GPTBot"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1841898,
+   "dimension": "bot",
+   "requests": 20,
+   "value": "false"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1045895,
+   "dimension": "bot",
+   "requests": 10,
+   "value": "true"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 62946,
+   "dimension": "browser",
+   "requests": 1,
+   "value": "Chrome"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 563070,
+   "dimension": "browser",
+   "requests": 6,
+   "value": "Firefox"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 313580,
+   "dimension": "browser",
+   "requests": 3,
+   "value": "HTTP Library"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 449982,
+   "dimension": "browser",
+   "requests": 5,
+   "value": "Safari"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1045895,
+   "dimension": "browser",
+   "requests": 10,
+   "value": "misc crawler"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 445196,
+   "dimension": "cache",
+   "requests": 4,
+   "value": "DYNAMIC"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 255505,
+   "dimension": "cache",
+   "requests": 3,
+   "value": "HIT"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 312714,
+   "dimension": "cache",
+   "requests": 4,
+   "value": "MISS"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 272076,
+   "dimension": "country",
+   "requests": 3,
+   "value": "DE"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 254405,
+   "dimension": "country",
+   "requests": 3,
+   "value": "HU"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 197847,
+   "dimension": "country",
+   "requests": 2,
+   "value": "JP"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 230778,
+   "dimension": "country",
+   "requests": 2,
+   "value": "US"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 58309,
+   "dimension": "country",
+   "requests": 1,
+   "value": "XX"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1045895,
+   "dimension": "device",
+   "requests": 10,
+   "value": "crawler"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 313580,
+   "dimension": "device",
+   "requests": 3,
+   "value": "misc"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 626016,
+   "dimension": "device",
+   "requests": 7,
+   "value": "pc"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 449982,
+   "dimension": "device",
+   "requests": 5,
+   "value": "smartphone"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 348324,
+   "dimension": "ip",
+   "requests": 3,
+   "value": "192.0.2.44"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 635763,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.11.1"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 607783,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.11.2"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 764751,
+   "dimension": "ip",
+   "requests": 8,
+   "value": "198.51.11.3"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 531172,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.11.4"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 196333,
+   "dimension": "method",
+   "requests": 3,
+   "value": "DELETE"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1536402,
+   "dimension": "method",
+   "requests": 14,
+   "value": "GET"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 505387,
+   "dimension": "method",
+   "requests": 5,
+   "value": "HEAD"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 233051,
+   "dimension": "method",
+   "requests": 2,
+   "value": "POST"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 416620,
+   "dimension": "method",
+   "requests": 6,
+   "value": "PUT"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 563070,
+   "dimension": "os",
+   "requests": 6,
+   "value": "Linux"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 62946,
+   "dimension": "os",
+   "requests": 1,
+   "value": "Mac OSX"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1359475,
+   "dimension": "os",
+   "requests": 13,
+   "value": "UNKNOWN"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 449982,
+   "dimension": "os",
+   "requests": 5,
+   "value": "iPhone"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1166584,
+   "dimension": "protocol",
+   "requests": 13,
+   "value": "HTTP/1.1"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1721209,
+   "dimension": "protocol",
+   "requests": 17,
+   "value": "HTTP/2.0"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 790768,
+   "dimension": "referer",
+   "requests": 10,
+   "value": "https://app.example.com/a"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 984206,
+   "dimension": "referer",
+   "requests": 10,
+   "value": "https://news.ycombinator.com/item?id=1"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 579149,
+   "dimension": "referer",
+   "requests": 5,
+   "value": "https://www.google.com/"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1407362,
+   "dimension": "scheme",
+   "requests": 13,
+   "value": "http"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1480431,
+   "dimension": "scheme",
+   "requests": 17,
+   "value": "https"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 984013,
+   "dimension": "status",
+   "requests": 9,
+   "value": "200"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 242440,
+   "dimension": "status",
+   "requests": 3,
+   "value": "201"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 402864,
+   "dimension": "status",
+   "requests": 4,
+   "value": "204"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 260369,
+   "dimension": "status",
+   "requests": 3,
+   "value": "301"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 195148,
+   "dimension": "status",
+   "requests": 2,
+   "value": "304"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 405171,
+   "dimension": "status",
+   "requests": 4,
+   "value": "404"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 272344,
+   "dimension": "status",
+   "requests": 2,
+   "value": "500"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 125444,
+   "dimension": "status",
+   "requests": 3,
+   "value": "502"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 669965,
+   "dimension": "tls",
+   "requests": 8,
+   "value": "1.2"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 810466,
+   "dimension": "tls",
+   "requests": 9,
+   "value": "1.3"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 62946,
+   "dimension": "useragent",
+   "requests": 1,
+   "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 563070,
+   "dimension": "useragent",
+   "requests": 6,
+   "value": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 449982,
+   "dimension": "useragent",
+   "requests": 5,
+   "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 325875,
+   "dimension": "useragent",
+   "requests": 4,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 720020,
+   "dimension": "useragent",
+   "requests": 6,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 313580,
+   "dimension": "useragent",
+   "requests": 3,
+   "value": "curl/8.5.0"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2099626,
+   "dimension": "agent",
+   "requests": 19,
+   "value": "ClaudeBot"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2433292,
+   "dimension": "agent",
+   "requests": 23,
+   "value": "GPTBot"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 7606965,
+   "dimension": "bot",
+   "requests": 78,
+   "value": "false"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4532918,
+   "dimension": "bot",
+   "requests": 42,
+   "value": "true"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1236870,
+   "dimension": "browser",
+   "requests": 12,
+   "value": "Chrome"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1934893,
+   "dimension": "browser",
+   "requests": 19,
+   "value": "Firefox"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1179455,
+   "dimension": "browser",
+   "requests": 14,
+   "value": "HTTP Library"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1269084,
+   "dimension": "browser",
+   "requests": 14,
+   "value": "Safari"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4532918,
+   "dimension": "browser",
+   "requests": 42,
+   "value": "misc crawler"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1470969,
+   "dimension": "cache",
+   "requests": 13,
+   "value": "DYNAMIC"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1448641,
+   "dimension": "cache",
+   "requests": 14,
+   "value": "HIT"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1751729,
+   "dimension": "cache",
+   "requests": 18,
+   "value": "MISS"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 838010,
+   "dimension": "country",
+   "requests": 8,
+   "value": "DE"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 662181,
+   "dimension": "country",
+   "requests": 8,
+   "value": "HU"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 777279,
+   "dimension": "country",
+   "requests": 7,
+   "value": "JP"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1434607,
+   "dimension": "country",
+   "requests": 14,
+   "value": "US"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 959262,
+   "dimension": "country",
+   "requests": 8,
+   "value": "XX"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4532918,
+   "dimension": "device",
+   "requests": 42,
+   "value": "crawler"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1179455,
+   "dimension": "device",
+   "requests": 14,
+   "value": "misc"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 3171763,
+   "dimension": "device",
+   "requests": 31,
+   "value": "pc"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1269084,
+   "dimension": "device",
+   "requests": 14,
+   "value": "smartphone"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1903401,
+   "dimension": "ip",
+   "requests": 18,
+   "value": "192.0.2.44"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 914751,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.10.10"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1200991,
+   "dimension": "ip",
+   "requests": 9,
+   "value": "198.51.10.11"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 791424,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.10.12"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 498751,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.10.14"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 992886,
+   "dimension": "ip",
+   "requests": 9,
+   "value": "198.51.10.17"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 587170,
+   "dimension": "ip",
+   "requests": 7,
+   "value": "198.51.10.2"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 331204,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.10.5"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4919305,
+   "dimension": "ip",
+   "requests": 51,
+   "value": "__other__"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1754783,
+   "dimension": "method",
+   "requests": 17,
+   "value": "DELETE"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 5345877,
+   "dimension": "method",
+   "requests": 53,
+   "value": "GET"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1421294,
+   "dimension": "method",
+   "requests": 12,
+   "value": "HEAD"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2276424,
+   "dimension": "method",
+   "requests": 24,
+   "value": "POST"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1341505,
+   "dimension": "method",
+   "requests": 14,
+   "value": "PUT"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1934893,
+   "dimension": "os",
+   "requests": 19,
+   "value": "Linux"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1236870,
+   "dimension": "os",
+   "requests": 12,
+   "value": "Mac OSX"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 5712373,
+   "dimension": "os",
+   "requests": 56,
+   "value": "UNKNOWN"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1269084,
+   "dimension": "os",
+   "requests": 14,
+   "value": "iPhone"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 6124696,
+   "dimension": "protocol",
+   "requests": 57,
+   "value": "HTTP/1.1"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 6015187,
+   "dimension": "protocol",
+   "requests": 63,
+   "value": "HTTP/2.0"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 3366451,
+   "dimension": "referer",
+   "requests": 30,
+   "value": "https://app.example.com/a"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2588210,
+   "dimension": "referer",
+   "requests": 31,
+   "value": "https://news.ycombinator.com/item?id=1"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 3412006,
+   "dimension": "referer",
+   "requests": 31,
+   "value": "https://www.google.com/"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4022347,
+   "dimension": "scheme",
+   "requests": 39,
+   "value": "http"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 8117536,
+   "dimension": "scheme",
+   "requests": 81,
+   "value": "https"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4029608,
+   "dimension": "status",
+   "requests": 39,
+   "value": "200"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1848595,
+   "dimension": "status",
+   "requests": 18,
+   "value": "201"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 415421,
+   "dimension": "status",
+   "requests": 6,
+   "value": "204"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 875225,
+   "dimension": "status",
+   "requests": 9,
+   "value": "301"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 618560,
+   "dimension": "status",
+   "requests": 6,
+   "value": "304"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2405518,
+   "dimension": "status",
+   "requests": 22,
+   "value": "404"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 398992,
+   "dimension": "status",
+   "requests": 4,
+   "value": "500"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1547964,
+   "dimension": "status",
+   "requests": 16,
+   "value": "502"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 3990715,
+   "dimension": "tls",
+   "requests": 40,
+   "value": "1.2"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 4126821,
+   "dimension": "tls",
+   "requests": 41,
+   "value": "1.3"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1236870,
+   "dimension": "useragent",
+   "requests": 12,
+   "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1934893,
+   "dimension": "useragent",
+   "requests": 19,
+   "value": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1269084,
+   "dimension": "useragent",
+   "requests": 14,
+   "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2099626,
+   "dimension": "useragent",
+   "requests": 19,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2433292,
+   "dimension": "useragent",
+   "requests": 23,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1179455,
+   "dimension": "useragent",
+   "requests": 14,
+   "value": "curl/8.5.0"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 193289,
+   "dimension": "agent",
+   "requests": 1,
+   "value": "ClaudeBot"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 126679,
+   "dimension": "agent",
+   "requests": 1,
+   "value": "GPTBot"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 2726802,
+   "dimension": "bot",
+   "requests": 23,
+   "value": "false"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 319968,
+   "dimension": "bot",
+   "requests": 2,
+   "value": "true"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 668927,
+   "dimension": "browser",
+   "requests": 6,
+   "value": "Chrome"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 742197,
+   "dimension": "browser",
+   "requests": 5,
+   "value": "Firefox"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 288476,
+   "dimension": "browser",
+   "requests": 3,
+   "value": "HTTP Library"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 535612,
+   "dimension": "browser",
+   "requests": 4,
+   "value": "Safari"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 319968,
+   "dimension": "browser",
+   "requests": 2,
+   "value": "misc crawler"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 664990,
+   "dimension": "cache",
+   "requests": 6,
+   "value": "DYNAMIC"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 415233,
+   "dimension": "cache",
+   "requests": 3,
+   "value": "HIT"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 232356,
+   "dimension": "cache",
+   "requests": 2,
+   "value": "MISS"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 165034,
+   "dimension": "country",
+   "requests": 1,
+   "value": "DE"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 102021,
+   "dimension": "country",
+   "requests": 2,
+   "value": "HU"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 77967,
+   "dimension": "country",
+   "requests": 1,
+   "value": "JP"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 411151,
+   "dimension": "country",
+   "requests": 3,
+   "value": "US"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 556406,
+   "dimension": "country",
+   "requests": 4,
+   "value": "XX"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 319968,
+   "dimension": "device",
+   "requests": 2,
+   "value": "crawler"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 288476,
+   "dimension": "device",
+   "requests": 3,
+   "value": "misc"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1411124,
+   "dimension": "device",
+   "requests": 11,
+   "value": "pc"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 535612,
+   "dimension": "device",
+   "requests": 4,
+   "value": "smartphone"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 722581,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "192.0.2.44"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 748233,
+   "dimension": "ip",
+   "requests": 6,
+   "value": "198.51.7.1"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 602073,
+   "dimension": "ip",
+   "requests": 4,
+   "value": "198.51.7.2"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 973883,
+   "dimension": "ip",
+   "requests": 9,
+   "value": "198.51.7.3"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 263190,
+   "dimension": "method",
+   "requests": 2,
+   "value": "DELETE"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1367155,
+   "dimension": "method",
+   "requests": 11,
+   "value": "GET"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 701899,
+   "dimension": "method",
+   "requests": 7,
+   "value": "HEAD"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 349982,
+   "dimension": "method",
+   "requests": 2,
+   "value": "POST"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 364544,
+   "dimension": "method",
+   "requests": 3,
+   "value": "PUT"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 742197,
+   "dimension": "os",
+   "requests": 5,
+   "value": "Linux"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 668927,
+   "dimension": "os",
+   "requests": 6,
+   "value": "Mac OSX"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 608444,
+   "dimension": "os",
+   "requests": 5,
+   "value": "UNKNOWN"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 535612,
+   "dimension": "os",
+   "requests": 4,
+   "value": "iPhone"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1783908,
+   "dimension": "protocol",
+   "requests": 14,
+   "value": "HTTP/1.1"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1262862,
+   "dimension": "protocol",
+   "requests": 11,
+   "value": "HTTP/2.0"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1040506,
+   "dimension": "referer",
+   "requests": 8,
+   "value": "https://app.example.com/a"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 504097,
+   "dimension": "referer",
+   "requests": 5,
+   "value": "https://news.ycombinator.com/item?id=1"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 620261,
+   "dimension": "referer",
+   "requests": 6,
+   "value": "https://www.google.com/"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1225865,
+   "dimension": "scheme",
+   "requests": 8,
+   "value": "http"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1820905,
+   "dimension": "scheme",
+   "requests": 17,
+   "value": "https"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 863241,
+   "dimension": "status",
+   "requests": 8,
+   "value": "200"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 108016,
+   "dimension": "status",
+   "requests": 1,
+   "value": "201"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 294112,
+   "dimension": "status",
+   "requests": 3,
+   "value": "204"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 257591,
+   "dimension": "status",
+   "requests": 2,
+   "value": "301"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 439417,
+   "dimension": "status",
+   "requests": 3,
+   "value": "304"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 688645,
+   "dimension": "status",
+   "requests": 5,
+   "value": "404"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 85485,
+   "dimension": "status",
+   "requests": 1,
+   "value": "500"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 310263,
+   "dimension": "status",
+   "requests": 2,
+   "value": "502"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 753685,
+   "dimension": "tls",
+   "requests": 5,
+   "value": "1.2"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1067220,
+   "dimension": "tls",
+   "requests": 12,
+   "value": "1.3"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 668927,
+   "dimension": "useragent",
+   "requests": 6,
+   "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 742197,
+   "dimension": "useragent",
+   "requests": 5,
+   "value": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 535612,
+   "dimension": "useragent",
+   "requests": 4,
+   "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 193289,
+   "dimension": "useragent",
+   "requests": 1,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 126679,
+   "dimension": "useragent",
+   "requests": 1,
+   "value": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 288476,
+   "dimension": "useragent",
+   "requests": 3,
+   "value": "curl/8.5.0"
+  }
+ ],
+ "generated_by": "sentinel 1.1.11",
+ "paths": [
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 41426313,
+   "latency_tdigest": "615778978bf80e0a40000000000000f03f516859f78f351c40000000000000f03fab251de560961e40000000000000f03f22dfa5d425032940000000000000f03fd53db2b96a162940000000000000f03f21567f84611c3040000000000000f03f13f241cf667d3040000000000000f03f90d8ee1ea0af3040000000000000f03fda8d3ee603023140000000000000f03ff2406491263a3140000000000000f03f2121ca17b4d83140000000000000f03fb3b45373b9493340000000000000f03f4f93196f2b853340000000000000f03f28d87f9d9b4e404000000000000000400f643db5fa5645400000000000000040b078ea910655474000000000000000403051aa6a6f3149400000000000000840b058c345ee224e400000000000000040199e84bf4ca14f40000000000000084043e38920ce03514000000000000000406dc669882acd5240000000000000144020131602a68d5340000000000000084079094e7d20875440000000000000104035ad27cdf9d255400000000000000840347d898bb667574000000000000008406f9c14e63d68584000000000000014407a573d609e545a400000000000001040a9328cbb41285c40000000000000084065daa3dc22e25d40000000000000144010e2dda4bc7260400000000000001840003e78edd275614000000000000010407b134372b2f8624000000000000018407b8670cc324a6440000000000000144038eafb83db7b654000000000000018405c86a4bb10a9674000000000000014402ee6e786660a69400000000000001840779b374e4aa26a40000000000000184096488fcc10a96c4000000000000008400e863aac704f6d400000000000001840fb67919ec07e6e400000000000002240d0436d1be68270400000000000001040aaaaaaaa6a5e71400000000000002240d06740bdb9c871400000000000001040880fecf8077e7240000000000000204032a8db7e3e1c7440000000000000244081c73501c52075400000000000001c400c4025ebb1c775400000000000001c4088687407c9c6764000000000000020407cec2e5012d27740000000000000144035d98e0b03ba78400000000000002240e51ff4d6e14a7a400000000000002640bb48a12cbc447b400000000000000840649a87d7e6da7b40000000000000224070918e85fb827d400000000000002240e1e12cdb7d357e400000000000001440cf864bf0826e7f40000000000000224064ffba966f7280400000000000001c40a988d3498afc804000000000000020402f302b142953814000000000000014405b00d96947c881400000000000001c4061c77f810086824000000000000022403fe257ac1125834000000000000018404a14470b5d52834000000000000008404f173c5fa6f483400000000000001840d431d44e9ac784400000000000002240b2ec93edcd2c8540000000000000144008228b349188854000000000000018400c795ff0a4f28540000000000000144026715644e54686400000000000001040e6e4452610cd86400000000000001840e62620dc9344874000000000000014401fbb0b942cd5874000000000000010402e20b41ede2b88400000000000000840148dc88ac4aa8840000000000000184015ecac032d32894000000000000008406b5f402f3c79894000000000000014406cec12d54bab8940000000000000004068fe3d1db4038a400000000000001440b50c4b16aa4d8a4000000000000008408fc2f52854738a400000000000001040036c1aee369a8a400000000000000840541d7233acc38a400000000000000040bb1b31a024d88a4000000000000008401c82d0670d198b4000000000000008402b31cf4aba288b40000000000000f03f4daaa3d01f3d8b4000000000000008402b8c1a3918648b400000000000000840f06b2409c2788b40000000000000f03f9080d1e5cda08b400000000000000040401878ee3dad8b400000000000000040842d76fbacc28b40000000000000f03fcc09dae470d08b40000000000000f03f0821205f82d18b4000000000000000402e9276a34ff98b40000000000000f03ff4c29d0ba3f98b40000000000000f03fbb46cb811e0a8c40000000000000f03f00a8e2c64d108c40000000000000f03f",
+   "path": "/p0",
+   "requests": 400,
+   "s4xx": 76,
+   "s5xx": 50
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 10869209,
+   "latency_tdigest": "5ac39e76f86b421040000000000000f03f2670eb6e9e2a1f40000000000000f03f492f6af7ab582c40000000000000f03faa7ea5f3e1693040000000000000f03fa8a78fc01f723440000000000000f03f04e5b67d8f4e3540000000000000f03f4b7842af3f6d3840000000000000f03f1a89d00836923940000000000000f03f596dfe5f75f43f40000000000000f03f6ccb80b3949e4640000000000000f03ff12dac1befe04c40000000000000f03f3f3a75e5b34c4d40000000000000f03f9cdcef5014164f40000000000000f03f98c1189128575240000000000000f03fc51edac70a165340000000000000f03f2594be10722e5440000000000000f03f44c18c29584f5640000000000000f03f54c6bfcfb8555740000000000000f03feb3bbf28418d5740000000000000f03f4dc0af9124355840000000000000f03fcc6262f3712f5b40000000000000f03f4f0647c9ab3c5b40000000000000f03f249babe639765b40000000000000f03f797764ac36676040000000000000f03f06baf60574756240000000000000f03f02bb9a3ce5866240000000000000f03fbd8bf7e3f6966240000000000000f03fe3c281902c196340000000000000f03f367689eaadc56540000000000000f03f4e266e15448f6740000000000000f03f03eacda8f9926740000000000000f03f8884effd8dd06740000000000000f03fff756eda8cec6840000000000000f03f033faa61bf456940000000000000f03fcbdaa6785c0d6a40000000000000f03fa52f849c77356a40000000000000f03fe126a3cab0526a40000000000000f03fb2bd16f45ec46a40000000000000f03f04e5b67d8fae6b40000000000000f03f2ba5677a89796c40000000000000f03f12fa997addca6d40000000000000f03f0114234b66666e40000000000000f03f26a94c3107406f40000000000000f03f6b4ab20ec7996f4000000000000008400b7f86374b1c70400000000000000040e4bf4010e0b3704000000000000000403a97e2aad20e71400000000000000040d3a3a99e2cb171400000000000000040273b2337307a72400000000000000840fa0fe9b7af1473400000000000000040008a912593bc734000000000000000403a8241bf1c55754000000000000008404eb4ab9092dc76400000000000000040c11bd2a840d277400000000000000040ad86c43dd6277840000000000000004026a77686a94878400000000000000040421a2803da407a400000000000000840bed87bf1055b7c4000000000000000409cc0745a37b07d400000000000000040ae47e17a14a77e40000000000000f03f5d52b5dd84ba7f4000000000000000404b202576ad72804000000000000000405395b6b8f63781400000000000000040a6406667c1f98140000000000000004086afaf75a9148240000000000000f03fb401d88068fc824000000000000000402654707821eb83400000000000000040eaaeec8221a58440000000000000f03fc2feebdc54d28440000000000000004049641f64f9e68440000000000000f03fbff38b1214128540000000000000f03f287ff78e5a088640000000000000004060e97c7876598640000000000000f03f16dd7a4daffa8640000000000000f03f25b1a4dc3d478740000000000000f03fd234289a5722884000000000000000400bef7211df728840000000000000f03f9e4143ff44838840000000000000f03ff415a4192bce8840000000000000f03fdd7d8e8f56658a40000000000000f03f8a03e8f75d688a40000000000000f03f01bedbbc51e18a40000000000000f03f172829b040ec8a40000000000000f03f3be0ba6226ed8a40000000000000f03f33c346593f088b40000000000000f03ffd6ce4bac9188b40000000000000f03fc0eac891ce728b40000000000000f03fdd274701c28d8b40000000000000f03f401361c333ae8b40000000000000f03f5ebef5613d018c40000000000000f03f",
+   "path": "/p1",
+   "requests": 119,
+   "s4xx": 20,
+   "s5xx": 15
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 7996052,
+   "latency_tdigest": "4a9df3531c07fe0140000000000000f03f7558e1968f941040000000000000f03f969350fa42183e40000000000000f03fbf4351a04f024940000000000000f03f27d87f9d9b744d40000000000000f03f378b170b43bc4e40000000000000f03f9488f02f82044f40000000000000f03f85cd001764915040000000000000f03f1c2444f982835440000000000000f03f5d6dc5feb24c5640000000000000f03fab7823f3c8145740000000000000f03f7d93a641d11c5840000000000000f03f26e5ee737c605a40000000000000f03f7670b03731895c40000000000000f03fb45549641f145d40000000000000f03f08b0c8af1ff95d40000000000000f03fa185048c2e735f40000000000000f03fe659492b3e4f6340000000000000f03f6a300dc3470a6640000000000000f03fcced5eee136e6a40000000000000f03f569bff571d366c40000000000000f03f0b5d894075956c40000000000000f03f3fe3c28110206f40000000000000f03f39ecbe63f8f56f40000000000000f03fa724eb70b4df7140000000000000f03f5eba490cc2427240000000000000f03fe57ff277af957240000000000000f03f153c855c29bb7240000000000000f03f7fde54a402787340000000000000f03f6022de3abfed7540000000000000f03f1990bddefd177640000000000000f03faa9d616acbf47740000000000000f03f817b9e3f6d267840000000000000f03f43705cc68daf7840000000000000f03fbec11726536f7940000000000000f03f88d51f6198897940000000000000f03f7f8461c0924b7b40000000000000f03f8f8b6a11d13e7c40000000000000f03f7825c9733dad7d40000000000000f03fa52daef199117e40000000000000f03f03401537ee617e40000000000000f03fbea085044c4e8040000000000000f03f2e3718eab0598040000000000000f03ffbc9181f46a88040000000000000f03f55dcb8c59ccf8040000000000000f03ffe43faed0bf88040000000000000f03f34d8d479d40a8140000000000000f03fe8120ebdc5178140000000000000f03f0ad7a370dd2d8140000000000000f03f8e40bcae7f448140000000000000f03fc780ecf58e5a8140000000000000f03fa37895b54dc38140000000000000f03fae9cbd335af68240000000000000f03f095053cb16618340000000000000f03f9015fc36c46a8340000000000000f03faa99b51410ba8340000000000000f03f130ce71a26ac8440000000000000f03ff33cb83bcbc38440000000000000f03fc22ff5f326a48540000000000000f03f12a3e716ba468640000000000000f03f0cb08f4e1db28640000000000000f03f22c495b3f7c68640000000000000f03f84f57f0ed3d88640000000000000f03fa437dc478e178740000000000000f03faf93fab2f4458840000000000000f03f7a8d5da23a188940000000000000f03f82e50819a8888940000000000000f03f8eebdff539be8940000000000000f03fbc5983f7552c8a40000000000000f03f3046240aed728a40000000000000f03f4cc5c6bcee798a40000000000000f03f8d7f9f7181a28a40000000000000f03f0e4faf9445f68a40000000000000f03f55336b2940e18b40000000000000f03f",
+   "path": "/p2",
+   "requests": 74,
+   "s4xx": 15,
+   "s5xx": 14
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 2430117,
+   "latency_tdigest": "17e2b19fc552903340000000000000f03ffed2a23ec99b4740000000000000f03f683ee76ed7385940000000000000f03f3d4679e6e5b85940000000000000f03fc0b0fcf936f96140000000000000f03f2f52280bdf5c6240000000000000f03fbf60376cdb136640000000000000f03fa1866f615d9c6a40000000000000f03fc009850838bd6c40000000000000f03fdee7f86831977140000000000000f03f39ee940e16177340000000000000f03fe0be0e9cb3a27740000000000000f03f35971b0cd50a8040000000000000f03fc6fd47a643078140000000000000f03f541f48deb9158540000000000000f03fdf313cf6f3a48640000000000000f03f3716140665d98740000000000000f03fd653abafeed98740000000000000f03f3a77bb5e5a138940000000000000f03f17821c94f0f28940000000000000f03f425f7afb730e8a40000000000000f03f8b321b64126f8a40000000000000f03fd102b4ade6188b40000000000000f03f",
+   "path": "/p3",
+   "requests": 23,
+   "s4xx": 3,
+   "s5xx": 5
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1139156,
+   "latency_tdigest": "0df14751676e486440000000000000f03f724f57772c556b40000000000000f03fa4c2d842d03f7740000000000000f03f67b62bf481367b40000000000000f03f48533d993f767b40000000000000f03f344a97fee5837c40000000000000f03f55f7c8e62af97e40000000000000f03f8a3bdee4d73e8040000000000000f03f1766a19d53538140000000000000f03f209be447dcae8440000000000000f03f384a5e9de3e38440000000000000f03fc097c283a6f18540000000000000f03f2bfa4333efe08640000000000000f03f",
+   "path": "/p4",
+   "requests": 13,
+   "s4xx": 5,
+   "s5xx": 2
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1258502,
+   "latency_tdigest": "0bc9570229b1273240000000000000f03f7099d365315f4f40000000000000f03fee5f596952804f40000000000000f03f45f6419605b85440000000000000f03f569e40d829b15c40000000000000f03fe6cb0bb0cf427640000000000000f03f8cbcac8945ed7f40000000000000f03fdc2e34d789738240000000000000f03f5531957e42258340000000000000f03ff0332e1ca8a18740000000000000f03fca6aba9e88f48940000000000000f03f",
+   "path": "/p5",
+   "requests": 11,
+   "s4xx": 0,
+   "s5xx": 0
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 1486733,
+   "latency_tdigest": "0e4d310741479e5140000000000000f03f32cc09dae4fa5640000000000000f03f5c3d27bd6f416040000000000000f03ff6436cb070fb6440000000000000f03fd4f02dac9b556540000000000000f03f91eee714e4b86540000000000000f03ff8e0b54b1b8c6c40000000000000f03f09fce1e7bf6e6e40000000000000f03f892991442f9b7140000000000000f03f8bfb8f4c07027a40000000000000f03f86cabf9617a57d40000000000000f03f04e3e0d2f1bd7e40000000000000f03ff12900c653e68540000000000000f03fe99ac937fb8a8940000000000000f03f",
+   "path": "/p6",
+   "requests": 14,
+   "s4xx": 2,
+   "s5xx": 2
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 811140,
+   "latency_tdigest": "07032670ebeef66340000000000000f03f29eb3713d31e6740000000000000f03fd1031f8395b66840000000000000f03fb30a9b012ed37540000000000000f03f363ae7a7b8ec7640000000000000f03fc6c1a5630e828040000000000000f03f0ef8fc30e2cd8740000000000000f03f",
+   "path": "/p8",
+   "requests": 7,
+   "s4xx": 0,
+   "s5xx": 2
+  },
+  {
+   "app": "jc4wsgs",
+   "bytes_out": 4055026,
+   "latency_tdigest": "00",
+   "path": "__other__",
+   "requests": 39,
+   "s4xx": 4,
+   "s5xx": 5
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 5932845,
+   "latency_tdigest": "3520cf2edffaa82d40000000000000f03f213f1bb96e623440000000000000f03f4c1aa37554893640000000000000f03f47567e198c213940000000000000f03fb62e35423f2f4040000000000000f03f22ffcc203e8a4a40000000000000f03f008e3d7b2ed74d40000000000000f03f1938a0a52b055340000000000000f03fa2b77878cf885440000000000000f03f6b2c616d8c2d5940000000000000f03f5c902dcbd73a5c40000000000000f03fd46531b1f96d5f40000000000000f03f38842a357b166340000000000000f03fe5b67d8f7af26440000000000000f03f5d4f745df8956740000000000000f03fcd3e8f511ec26c40000000000000f03f87fd9e5827ee6f40000000000000f03f1adcd616de5c7040000000000000f03fb742588da5b77440000000000000f03f54e3a59b04317540000000000000f03fa9f6e9788c7f7540000000000000f03f36936fb6f9497640000000000000f03f86e28e37f9217740000000000000f03fb6a1629cff367740000000000000f03ffa7fd591a3ca7c40000000000000f03f601f9dba327b7d40000000000000f03f90a2cedcc3017e40000000000000f03f4fe8f527f1fa7e40000000000000f03f0de02d90a0e57f40000000000000f03f7bdd2230f66c8040000000000000f03f7ec85bae3e8a8040000000000000f03f47718e3a1ab88040000000000000f03f2c9b392415f08040000000000000f03f0f80b8ab77638140000000000000f03f7fbf982df9028240000000000000f03f990cc7f319098240000000000000f03fcf6740bdf91c8240000000000000f03f5c0531d0b54e8340000000000000f03f3143e38960198440000000000000f03f7ec4af5823ac8540000000000000f03fdb696b4490648640000000000000f03f38a3e6ab64808640000000000000f03f83f755b990bf8640000000000000f03f6bf0be2a57538740000000000000f03fee0912db5da08740000000000000f03f3d635fb2f1d48740000000000000f03f0e6b2a8ba2188840000000000000f03fd76d50fb0d648840000000000000f03f11397d3d7fd88840000000000000f03f25cd1fd37a478940000000000000f03f37c7b94d78048a40000000000000f03fbdc3edd030738b40000000000000f03fc0b4a84fd2858b40000000000000f03f",
+   "path": "/p0",
+   "requests": 53,
+   "s4xx": 8,
+   "s5xx": 9
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 1135310,
+   "latency_tdigest": "0a57cc086f0f4a2d40000000000000f03fb1c05774eb985b40000000000000f03fc500892650b45f40000000000000f03f6c79e57a5bf06140000000000000f03feb55647440dc6340000000000000f03fa1a014ad5c376c40000000000000f03fe7e44526601c7240000000000000f03f7313b534f7e17840000000000000f03f72a8df856ddf7a40000000000000f03f68075c57ecab8940000000000000f03f",
+   "path": "/p1",
+   "requests": 10,
+   "s4xx": 2,
+   "s5xx": 3
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 596156,
+   "latency_tdigest": "069da1b8e34d5e0840000000000000f03fadbd4f55a1ff4c40000000000000f03fbdfc4e9319495840000000000000f03f96ed43de72815f40000000000000f03f84471b472c4b8540000000000000f03fe62494be508e8540000000000000f03f",
+   "path": "/p2",
+   "requests": 6,
+   "s4xx": 2,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 361213,
+   "latency_tdigest": "02630ad6389ba95740000000000000f03f68af3e1e5a0f8440000000000000f03f",
+   "path": "/p3",
+   "requests": 2,
+   "s4xx": 1,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 341858,
+   "latency_tdigest": "038cf7e3f60b5b7440000000000000f03fb83a00e2ae597940000000000000f03f1a4d2ec6205e8640000000000000f03f",
+   "path": "/p4",
+   "requests": 3,
+   "s4xx": 2,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc",
+   "bytes_out": 777450,
+   "latency_tdigest": "0655dcb8c57cda7740000000000000f03faed3484b25987e40000000000000f03f8d7f9f7161b08340000000000000f03fce70033e1fe18640000000000000f03f78edd28683ab8840000000000000f03f0c5a48c088fb8940000000000000f03f",
+   "path": "/p5",
+   "requests": 6,
+   "s4xx": 1,
+   "s5xx": 1
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 1922276,
+   "latency_tdigest": "15b7b2446799d53640000000000000f03f10b22c98f8454d40000000000000f03fecfa05bb61865340000000000000f03f944db9c2bb415440000000000000f03f3e42cd902a105e40000000000000f03fa20914b1084d6240000000000000f03f69739cdb84776740000000000000f03f82e2c7983b286b40000000000000f03f08b0c8af9f236c40000000000000f03f58e4d70f71467240000000000000f03f520fd1e84e5f7440000000000000f03fab4203b1ac187740000000000000f03f07616ef732d17a40000000000000f03f518369183e957b40000000000000f03f2fa86f9993ae8540000000000000f03fc5e3a25ac4bc8540000000000000f03fa2410a9ec2dd8540000000000000f03f54fd4ae703778840000000000000f03f24d5777e91808840000000000000f03f0684d6c3d7878a40000000000000f03f78094e7dc0bf8a40000000000000f03f",
+   "path": "/p0",
+   "requests": 21,
+   "s4xx": 4,
+   "s5xx": 4
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 452877,
+   "latency_tdigest": "04e0bbcd1b27095840000000000000f03f069ca564b9a76f40000000000000f03ff08ae07f6b957a40000000000000f03f32005471e3a87e40000000000000f03f",
+   "path": "/p1",
+   "requests": 4,
+   "s4xx": 0,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_out": 512640,
+   "latency_tdigest": "0522533e0455fe6840000000000000f03fc32973f3cdd87340000000000000f03fe15e99b72ab98240000000000000f03fc231cb9e44628540000000000000f03fa69718cb94a48940000000000000f03f",
+   "path": "/p2",
+   "requests": 5,
+   "s4xx": 0,
+   "s5xx": 1
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 7049147,
+   "latency_tdigest": "4854abafae0aa83040000000000000f03f910c39b69e0d3940000000000000f03fb306efab72153e40000000000000f03ffe7c5bb054094040000000000000f03f8177f2e9b1e54740000000000000f03f382ee3a606d65040000000000000f03f6ac020e9d3a55140000000000000f03f87c0914083835740000000000000f03fb42094f771b25d40000000000000f03f889cbe9eaf875f40000000000000f03ff99ffcdd3b3f6040000000000000f03f08ad872f93d66140000000000000f03fe3fc4d28c4516240000000000000f03f90f9804067d96340000000000000f03ff7e978cc401e6540000000000000f03fe695eb6db3c16940000000000000f03f81069b3a8f676a40000000000000f03f8141d2a7d5b06a40000000000000f03ff33d23111acb6b40000000000000f03ff832518454f37040000000000000f03f5587dc0cb7617140000000000000f03f55a35703940e7240000000000000f03ff3716da8580d7640000000000000f03f4a24d1cb68207640000000000000f03f0116f9f503537640000000000000f03f3b8bdea900ec7640000000000000f03f84bbb3761bfa7640000000000000f03f96eb6d3315607840000000000000f03f211d1ec238687840000000000000f03f4d4a41b7d7037940000000000000f03f923eada2ffad7940000000000000f03fef3a1bf2cfd07940000000000000f03f27158db57f847a40000000000000f03f7c444c8964967a40000000000000f03fc614ac71f61c7c40000000000000f03f64e8d84165877c40000000000000f03f5e12674514067e40000000000000f03febff1ce68b787e40000000000000f03fdcf4673f52257f40000000000000f03f72c119fc5d378040000000000000f03f5116bebe960e8140000000000000f03ff165a20889468140000000000000f03f01c0b167af598140000000000000f03f2a8bc22e6a858140000000000000f03f452a8c2d249d8140000000000000f03f992842ea76ce8140000000000000f03f7ac6be64831c8240000000000000f03fdee522bef3c28240000000000000f03f5ad427b9e3c58240000000000000f03f6d9049466efd8240000000000000f03f342e1c0849e38340000000000000f03f53cbd6fa020b8440000000000000f03f90a0f83166308440000000000000f03fb1c22d1fe9378440000000000000f03ff31e679a90f68540000000000000f03fc9224dbc43228640000000000000f03f17b83cd60c3f8640000000000000f03f2b1213d4f0458640000000000000f03f261e5036c5d48640000000000000f03fcd91955f66998740000000000000f03f0917f208ee0a8840000000000000f03f2c499eebbb0e8840000000000000f03f522ae109dd328840000000000000f03fa94a5b5ce37b8840000000000000f03f219221c756798940000000000000f03fd717096d99278a40000000000000f03f33a7cb62a27f8a40000000000000f03fd0ecbab7c2f98a40000000000000f03f9b00c3f2a7fc8a40000000000000f03f2e7079acb94f8b40000000000000f03fe3dd91b13acb8b40000000000000f03f80f3e2c4b7fc8b40000000000000f03f",
+   "path": "/p0",
+   "requests": 72,
+   "s4xx": 14,
+   "s5xx": 16
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 2021471,
+   "latency_tdigest": "11df196d55121b4040000000000000f03f253b3602f1a25740000000000000f03f9e4319aa62a75740000000000000f03f0729780a39996f40000000000000f03f1bbe8575e3467140000000000000f03f62156f64de8d7840000000000000f03f8655bc9179a17840000000000000f03f1c98dc28b2258040000000000000f03f8a73d4d1f14a8240000000000000f03f815a0c1ee6b28340000000000000f03f9c340d8a067e8640000000000000f03ff7730af293b98640000000000000f03f0932022a9c018a40000000000000f03fc405a0519a0d8a40000000000000f03fc2120f28fba08a40000000000000f03f95ef198910d38a40000000000000f03fc9c7ee0225308b40000000000000f03f",
+   "path": "/p1",
+   "requests": 17,
+   "s4xx": 2,
+   "s5xx": 1
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 1538132,
+   "latency_tdigest": "0f739d465a2a305140000000000000f03f117008556a2a5d40000000000000f03fe542e55fcb616040000000000000f03f790778d2c27b6c40000000000000f03f31ee06d15a506d40000000000000f03f96b1a19b3d9b7240000000000000f03f0516c094819e7240000000000000f03f53ebfd46fbae7340000000000000f03fd2fd9c827c517540000000000000f03f11df89592f477940000000000000f03ff4a44c6a28dc7e40000000000000f03fedbab722f13b7f40000000000000f03f5a48c0e852e88140000000000000f03f33a48ae295e48540000000000000f03f10b3976dc7208740000000000000f03f",
+   "path": "/p2",
+   "requests": 15,
+   "s4xx": 2,
+   "s5xx": 2
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 279924,
+   "latency_tdigest": "03b859bc58d8777040000000000000f03fce3637a6e7b27140000000000000f03f29e96168d5bc8640000000000000f03f",
+   "path": "/p3",
+   "requests": 3,
+   "s4xx": 1,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 229160,
+   "latency_tdigest": "02f9872d3d1a7e6640000000000000f03fafce31201bba8840000000000000f03f",
+   "path": "/p4",
+   "requests": 2,
+   "s4xx": 0,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 250619,
+   "latency_tdigest": "02508a56ee05a76e40000000000000f03fa67b9dd4977e7e40000000000000f03f",
+   "path": "/p5",
+   "requests": 2,
+   "s4xx": 0,
+   "s5xx": 0
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_out": 771430,
+   "latency_tdigest": "0951d9b0a6b2615b40000000000000f03f33349e08e27f6340000000000000f03f24d40ca9e20d7e40000000000000f03f4e4700378b278040000000000000f03f17670c73225b8440000000000000f03f12c2a38da3a98540000000000000f03f1dca501553798640000000000000f03f97ac8a7093548740000000000000f03f84bc1e4ceaa78740000000000000f03f",
+   "path": "/p7",
+   "requests": 9,
+   "s4xx": 3,
+   "s5xx": 1
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1599016,
+   "latency_tdigest": "0d6a4fc939b1334540000000000000f03f16dba4a2b1e24c40000000000000f03f6133c005d9c86840000000000000f03fedf318e519c96a40000000000000f03f01de02098ada6b40000000000000f03f5f29cb10476b7140000000000000f03f7d5d86ff34157540000000000000f03f7a008bfc3a0a8040000000000000f03f4f1f813ffcb28440000000000000f03f63efc5178d248540000000000000f03fdeffc70973e68740000000000000f03fb9a981e653f78740000000000000f03fe1ef17b3a5f48840000000000000f03f",
+   "path": "/p0",
+   "requests": 13,
+   "s4xx": 3,
+   "s5xx": 2
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_out": 1447754,
+   "latency_tdigest": "0c66a032fe7d0f6040000000000000f03f718e3a3a2e326340000000000000f03f3198bf42e6666540000000000000f03f4c6da9833c2a6640000000000000f03f6b11514c5ed86c40000000000000f03f55de8e70dac47240000000000000f03f355f251ffbd87d40000000000000f03f863b17467aa17f40000000000000f03fcde7dcedba2f8040000000000000f03f12a452ec487e8140000000000000f03f9a79724d61cd8840000000000000f03fa437dc474ecb8a40000000000000f03f",
+   "path": "/p1",
+   "requests": 12,
+   "s4xx": 2,
+   "s5xx": 1
+  }
+ ],
+ "stats": [
+  {
+   "app": "jc4wsgs",
+   "bytes_in": 624384,
+   "bytes_out": 71472248,
+   "host": "app.example.com",
+   "latency_tdigest": "639df3531c07fe0140000000000000f03f5778978bf80e0a40000000000000f03fc39e76f86b421040000000000000f03f7558e1968f941040000000000000f03f516859f78f351c40000000000000f03fab251de560961e40000000000000f03f2670eb6e9e2a1f40000000000000f03f22dfa5d425032940000000000000f03f8f368e588bb72a400000000000000040666a12bc214330400000000000000040d5727af158ba304000000000000008404a93659b2ebe31400000000000000840e2b19fc552903340000000000000f03fee17c6f0ebbc35400000000000001840252191b6f1cb3e400000000000001040fcfb8c0b875e44400000000000001040f47eedaa51cb474000000000000014400a83328d26db4a400000000000000840b4368dedb5aa4d400000000000001040a0353ffed25e4f400000000000002040ed9dd156254951400000000000001440517937d5d8fd52400000000000001c403c635fb2710f544000000000000018409148dbf853b154400000000000001040b8ba8947cf8256400000000000002240231e4c4954e057400000000000001c409a5c8c81b5ca58400000000000001040c1473bd843975a4000000000000026402c280cca14a55c400000000000002040f0f390c797535f400000000000002240e2934e2468546140000000000000204057a5071870576240000000000000224029b9b05b717863400000000000001840880b40a354c364400000000000002840bc783f6e3f496640000000000000224066713d742244684000000000000026405d91361986836940000000000000224098107349d5466b4000000000000028406e6815298bd56c400000000000002640e749ac9f712b6e400000000000002840f5b89b1e7eda6f400000000000002640d19e549129dc70400000000000002640365e1503df9871400000000000002440666647f589f871400000000000002640045262d76afd724000000000000030402ab121ee8032744000000000000024401c4fbae32328754000000000000024402f3be83645cb75400000000000002e40f871344796fa76400000000000002a4096ba641c231078400000000000002a401b6d0a388d5f794000000000000036400ec2ffbf25d97a400000000000002a4080457efdb0117c400000000000002c4044b78cec445e7d400000000000002a40ddeb3b4b2d787e400000000000002a404a917c2590cc7f400000000000002a40b008ebecf169804000000000000028407c282c4c3adb804000000000000014409d7842d2701481400000000000002a406973d8cc235681400000000000002240339ced0e0aec81400000000000002c4041bcae5f70a282400000000000002a4009a3ef8dd6388340000000000000264089a361e76cd38340000000000000244063096b63e48e844000000000000020404c8af99a90dd844000000000000026407d5bb054772a85400000000000002040fd096ba407b985400000000000002c408aafd1cd99418640000000000000244070700f2f65958640000000000000184070f5dd2f23ed86400000000000001c400413e19bb55e8740000000000000224084d674dbc9da8740000000000000224047d2f9a1705288400000000000002240af00b9d7ecc8884000000000000018400af835922c358940000000000000204027b4bfc6e88189400000000000001840ae5c82669ab689400000000000001840d6541685ddff894000000000000018401c7bf65c06428a40000000000000184066d993c0266e8a40000000000000144058135509e0838a4000000000000014402b89ec833cb38a4000000000000010404084b87286e08a400000000000001840f372d87d0f098b40000000000000104032148a870a1d8b40000000000000084043ee0f81f0358b4000000000000008404f97207e795f8b400000000000001440e6c9350542838b4000000000000000407b9e3f6db4a68b400000000000001040ab9509bff4b68b400000000000000040a81b28f08ec98b4000000000000000409c51f35502ce8b40000000000000004012dbdd03d4d98b4000000000000000402e9276a34ff98b40000000000000f03ff4c29d0ba3f98b40000000000000f03f5ebef5613d018c40000000000000f03fbb46cb811e0a8c40000000000000f03f00a8e2c64d108c40000000000000f03f",
+   "requests": 700,
+   "s2xx": 364,
+   "s3xx": 116,
+   "s4xx": 125,
+   "s5xx": 95,
+   "uniques_hll": "0e80800180808008b36629ce81d512d4f1c519dc80cf068c95c20ffae98804a8ff8308a6d1d20abc9be01e949cc714faa6e105f2c09919f6fae902eab92bbabff40da2c0c409fcde911ce8d19401d6ee890f82bfc10490eac20bfe8e8f1e8aede617bef7d317ced4e0118691eb1192916da692f112de8edc12e8e39e18fac8fb13e897ef02e698df19b4fdd910d8c2dd18eab1b606e4c18f17bccbdc1beef5830882b2fa07a8f8e2188ea5ee1700000000"
+  },
+  {
+   "app": "rs1abc",
+   "bytes_in": 60288,
+   "bytes_out": 9144832,
+   "host": "rs.example.com",
+   "latency_tdigest": "509da1b8e34d5e0840000000000000f03f57cc086f0f4a2d40000000000000f03f20cf2edffaa82d40000000000000f03f213f1bb96e623440000000000000f03f4c1aa37554893640000000000000f03f47567e198c213940000000000000f03fb62e35423f2f4040000000000000f03f22ffcc203e8a4a40000000000000f03fadbd4f55a1ff4c40000000000000f03f008e3d7b2ed74d40000000000000f03f1938a0a52b055340000000000000f03fa2b77878cf885440000000000000f03f630ad6389ba95740000000000000f03fbdfc4e9319495840000000000000f03f6b2c616d8c2d5940000000000000f03fb1c05774eb985b40000000000000f03f5c902dcbd73a5c40000000000000f03fd46531b1f96d5f40000000000000f03f96ed43de72815f40000000000000f03fc500892650b45f40000000000000f03f6c79e57a5bf06140000000000000f03f38842a357b166340000000000000f03feb55647440dc6340000000000000f03fe5b67d8f7af26440000000000000f03f5d4f745df8956740000000000000f03fa1a014ad5c376c40000000000000f03fcd3e8f511ec26c40000000000000f03f87fd9e5827ee6f40000000000000f03f1adcd616de5c7040000000000000f03fe7e44526601c7240000000000000f03f8cf7e3f60b5b7440000000000000f03fb742588da5b77440000000000000f03f54e3a59b04317540000000000000f03fa9f6e9788c7f7540000000000000f03f36936fb6f9497640000000000000f03f86e28e37f9217740000000000000f03fb6a1629cff367740000000000000f03f55dcb8c57cda7740000000000000f03f7313b534f7e17840000000000000f03fb83a00e2ae597940000000000000f03f72a8df856ddf7a40000000000000f03ffa7fd591a3ca7c40000000000000f03f601f9dba327b7d40000000000000f03f90a2cedcc3017e40000000000000f03faed3484b25987e40000000000000f03f4fe8f527f1fa7e40000000000000f03f0de02d90a0e57f40000000000000f03f7bdd2230f66c8040000000000000f03f7ec85bae3e8a8040000000000000f03f47718e3a1ab88040000000000000f03f2c9b392415f08040000000000000f03f0f80b8ab77638140000000000000f03f7fbf982df9028240000000000000f03f990cc7f319098240000000000000f03fcf6740bdf91c8240000000000000f03f5c0531d0b54e8340000000000000f03f8d7f9f7161b08340000000000000f03f68af3e1e5a0f8440000000000000f03f3143e38960198440000000000000f03f84471b472c4b8540000000000000f03fe62494be508e8540000000000000f03f7ec4af5823ac8540000000000000f03f1a4d2ec6205e8640000000000000f03fdb696b4490648640000000000000f03f38a3e6ab64808640000000000000f03f83f755b990bf8640000000000000f03fce70033e1fe18640000000000000f03f6bf0be2a57538740000000000000f03fee0912db5da08740000000000000f03f3d635fb2f1d48740000000000000f03f0e6b2a8ba2188840000000000000f03fd76d50fb0d648840000000000000f03f78edd28683ab8840000000000000f03f11397d3d7fd88840000000000000f03f25cd1fd37a478940000000000000f03f68075c57ecab8940000000000000f03f0c5a48c088fb8940000000000000f03f37c7b94d78048a40000000000000f03fbdc3edd030738b40000000000000f03fc0b4a84fd2858b40000000000000f03f",
+   "requests": 80,
+   "s2xx": 37,
+   "s3xx": 14,
+   "s4xx": 16,
+   "s5xx": 13,
+   "uniques_hll": "0e80800180808008b3660d8e9ccf10bae88f059698c41cfcefd01098a7bc1ee891b502bee08b1fa6b3b604a6b9db1dbaf38103cef79a08c0a7ea06fae9880400000000"
+  },
+  {
+   "app": "rs1abc-pr-2",
+   "bytes_in": 53760,
+   "bytes_out": 2887793,
+   "host": "pr-2.rs.example.com",
+   "latency_tdigest": "1eb7b2446799d53640000000000000f03f10b22c98f8454d40000000000000f03fecfa05bb61865340000000000000f03f944db9c2bb415440000000000000f03fe0bbcd1b27095840000000000000f03f3e42cd902a105e40000000000000f03fa20914b1084d6240000000000000f03f69739cdb84776740000000000000f03f22533e0455fe6840000000000000f03f82e2c7983b286b40000000000000f03f08b0c8af9f236c40000000000000f03f069ca564b9a76f40000000000000f03f58e4d70f71467240000000000000f03fc32973f3cdd87340000000000000f03f520fd1e84e5f7440000000000000f03fab4203b1ac187740000000000000f03ff08ae07f6b957a40000000000000f03f07616ef732d17a40000000000000f03f518369183e957b40000000000000f03f32005471e3a87e40000000000000f03fe15e99b72ab98240000000000000f03fc231cb9e44628540000000000000f03f2fa86f9993ae8540000000000000f03fc5e3a25ac4bc8540000000000000f03fa2410a9ec2dd8540000000000000f03f54fd4ae703778840000000000000f03f24d5777e91808840000000000000f03fa69718cb94a48940000000000000f03f0684d6c3d7878a40000000000000f03f78094e7dc0bf8a40000000000000f03f",
+   "requests": 30,
+   "s2xx": 16,
+   "s3xx": 5,
+   "s4xx": 4,
+   "s5xx": 5,
+   "uniques_hll": "0e80800180808008b36605fae98804d899b30be2bacc0dc0c0c007e6922c00000000"
+  },
+  {
+   "app": "rs1abc-web",
+   "bytes_in": 114560,
+   "bytes_out": 12139883,
+   "host": "web.rs.example.com",
+   "latency_tdigest": "5a54abafae0aa83040000000000000f03f910c39b69e0d3940000000000000f03fb306efab72153e40000000000000f03ffe7c5bb054094040000000000000f03fdf196d55121b4040000000000000f03f8177f2e9b1e54740000000000000f03f382ee3a606d65040000000000000f03f739d465a2a305140000000000000f03f6ac020e9d3a55140000000000000f03f87c0914083835740000000000000f03f253b3602f1a25740000000000000f03f9e4319aa62a75740000000000000f03f51d9b0a6b2615b40000000000000f03f117008556a2a5d40000000000000f03fb42094f771b25d40000000000000f03f889cbe9eaf875f40000000000000f03ff99ffcdd3b3f6040000000000000f03fe542e55fcb616040000000000000f03f08ad872f93d66140000000000000f03fe3fc4d28c4516240000000000000f03f33349e08e27f6340000000000000f03f90f9804067d96340000000000000f03ff7e978cc401e6540000000000000f03ff9872d3d1a7e6640000000000000f03fe695eb6db3c16940000000000000f03f81069b3a8f676a40000000000000f03f8141d2a7d5b06a40000000000000f03ff33d23111acb6b40000000000000f03f790778d2c27b6c40000000000000f03f31ee06d15a506d40000000000000f03f508a56ee05a76e40000000000000f03f0729780a39996f40000000000000f03fb859bc58d8777040000000000000f03ff832518454f37040000000000000f03f1bbe8575e3467140000000000000f03f5587dc0cb7617140000000000000f03fce3637a6e7b27140000000000000f03f55a35703940e7240000000000000f03f96b1a19b3d9b7240000000000000f03f0516c094819e7240000000000000f03f53ebfd46fbae7340000000000000f03fd2fd9c827c517540000000000000f03f1e4b1fbae016764000000000000000409ed0eb4f829f764000000000000000408dd3105518ad77400000000000000040429946930b7b78400000000000000040eacf7ea4a8d278400000000000000040dc721bfa549779400000000000000840d2ac6c1f728d7a400000000000000040d8af4ea87ae37c40000000000000084008ea944737437e4000000000000000404d10751f60ad7e400000000000000040ab4a4891e28e7f40000000000000084060048d99742f80400000000000000040213eb0e38f2a8140000000000000004096253acb8c6f814000000000000000406f29e78bcdb5814000000000000000406a87bf266b0282400000000000000040b4acfbc7f2868240000000000000004064b2b8ffa8e1824000000000000000405a44149317cb83400000000000000040f2b56796b41d84400000000000000040e4141dc985498440000000000000004012c2a38da3a98540000000000000f03f93e1783e93ed8540000000000000004070ed4449a830864000000000000000402b1213d4f0458640000000000000f03f5cffaecfac7b86400000000000000040f7730af293b98640000000000000f03fa803594fcdc88640000000000000004010b3976dc7208740000000000000f03f321f10e8fc768740000000000000004084bc1e4ceaa78740000000000000f03f0917f208ee0a8840000000000000f03f2c499eebbb0e8840000000000000f03f7e3a1e33605788400000000000000040afce31201bba8840000000000000f03f219221c756798940000000000000f03f0932022a9c018a40000000000000f03fc405a0519a0d8a40000000000000f03fd717096d99278a40000000000000f03f33a7cb62a27f8a40000000000000f03fc2120f28fba08a40000000000000f03f95ef198910d38a40000000000000f03fd0ecbab7c2f98a40000000000000f03f9b00c3f2a7fc8a40000000000000f03fc9c7ee0225308b40000000000000f03f2e7079acb94f8b40000000000000f03fe3dd91b13acb8b40000000000000f03f80f3e2c4b7fc8b40000000000000f03f",
+   "requests": 120,
+   "s2xx": 63,
+   "s3xx": 15,
+   "s4xx": 22,
+   "s5xx": 20,
+   "uniques_hll": "0e80800180808008b36615e2a5841dd294ff13a2c5f908b296f51796a2881cfae98804e0ce821ce0d89c04da939c1e8ea3c60ad4a1b815b4e5971488cca60ae8a2d21acce1900884e8a407c68ccf18cacbaa02f0f2e10ca6ea9a179efc961d00000000"
+  },
+  {
+   "app": "rs1abcx",
+   "bytes_in": 33536,
+   "bytes_out": 3046770,
+   "host": "x.example.com",
+   "latency_tdigest": "196a4fc939b1334540000000000000f03f16dba4a2b1e24c40000000000000f03f66a032fe7d0f6040000000000000f03f718e3a3a2e326340000000000000f03f3198bf42e6666540000000000000f03f4c6da9833c2a6640000000000000f03f6133c005d9c86840000000000000f03fedf318e519c96a40000000000000f03f01de02098ada6b40000000000000f03f6b11514c5ed86c40000000000000f03f5f29cb10476b7140000000000000f03f55de8e70dac47240000000000000f03f7d5d86ff34157540000000000000f03f355f251ffbd87d40000000000000f03f863b17467aa17f40000000000000f03f7a008bfc3a0a8040000000000000f03fcde7dcedba2f8040000000000000f03f12a452ec487e8140000000000000f03f4f1f813ffcb28440000000000000f03f63efc5178d248540000000000000f03fdeffc70973e68740000000000000f03fb9a981e653f78740000000000000f03f9a79724d61cd8840000000000000f03fe1ef17b3a5f48840000000000000f03fa437dc474ecb8a40000000000000f03f",
+   "requests": 25,
+   "s2xx": 12,
+   "s3xx": 5,
+   "s4xx": 5,
+   "s5xx": 3,
+   "uniques_hll": "0e80800180808008b3660490eac20bfae98804e8e39e1892916d00000000"
+  }
+ ]
+}
