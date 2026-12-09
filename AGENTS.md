@@ -80,6 +80,17 @@ Optional configuration:
 ## Docker Integration
 The application connects to Docker daemon via Unix socket to collect container statistics. It uses a custom HTTP client with connection pooling for efficient Docker API communication.
 
+## Compatibility With Coolify (host Sentinel)
+Coolify v5 installs host Sentinel from the `sentinel-host` entry of the CDN `versions.json` and upgrades every cluster to it
+automatically, without a Coolify release. Flux and the builder image change only with a Coolify release. So each
+host Sentinel release must work with the Flux, builder image, and Coolify API of the Coolify versions in use:
+- Keep `PROTOCOL_MIN` (`crates/protocol/src/lib.rs`) at the oldest control protocol that released Flux versions
+  speak. Add a new protocol version instead of changing an old one, and keep old commands and message fields working.
+- A new feature that needs a new command, capability, or builder image works only with a new Coolify; the old
+  behavior stays when Coolify does not send it.
+- A failed upgrade restores the previous Sentinel on the first node and stops the cluster. Before you change
+  `versions.json`, test the release with the Flux image of the current Coolify release.
+
 ## Release Process
 
 ### Version Locations
@@ -98,6 +109,8 @@ regenerate it after the bump (CI fails until you do).
    - Builds multi-arch Docker images tagged with version
    - Pushes to Docker Hub (`coollabsio/sentinel`) and GHCR
    - Sends Discord notification (production channel)
+5. **Update the CDN `versions.json`** — test the release with the Flux image of the current Coolify release, then set
+   the `sentinel-host` entry to the new version and digest. Coolify upgrades every cluster to it.
 
 ## Go build (side-by-side testing)
 
