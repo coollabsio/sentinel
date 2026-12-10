@@ -12,8 +12,8 @@ use sentinel_protocol::control::v1::{
     VolumeServeRequest, WorkloadVolumeMount,
 };
 use sentinel_protocol::{
-    CAPABILITY_VOLUME_BACKUP, CAPABILITY_VOLUME_DELETE, CAPABILITY_VOLUME_RECEIVE,
-    CAPABILITY_VOLUME_RESTORE, CAPABILITY_VOLUME_SERVE,
+    CAPABILITY_VOLUME_BACKUP, CAPABILITY_VOLUME_DELETE, CAPABILITY_VOLUME_IMPORT,
+    CAPABILITY_VOLUME_RECEIVE, CAPABILITY_VOLUME_RESTORE, CAPABILITY_VOLUME_SERVE,
 };
 use serde::{Deserialize, Serialize};
 
@@ -253,6 +253,23 @@ pub(super) struct VolumeRestoreApiRequest {
     target_volume_name: String,
 }
 
+#[derive(Deserialize)]
+pub(super) struct VolumeImportApiRequest {
+    server_id: String,
+    command_id: String,
+    restore_id: String,
+    volume_name: String,
+    #[serde(default)]
+    url: String,
+    sha256: String,
+    #[serde(default)]
+    archive_bytes: u64,
+    #[serde(default)]
+    transfer_id: String,
+    #[serde(default)]
+    compression: String,
+}
+
 /// Starts a volume backup on the Node, adds part URLs, or reads its state
 /// (decision 0009). It never waits for the backup.
 pub(super) async fn volume_backup(
@@ -344,6 +361,45 @@ pub(super) async fn volume_restore(
             sha256: request.sha256,
             archive_bytes: request.archive_bytes,
             target_volume_name: request.target_volume_name,
+            ..Default::default()
+        }),
+        LIFECYCLE_TIMEOUT,
+    )
+    .await?;
+    let Some(command_result::Payload::VolumeRestore(value)) = result.payload else {
+        return Err(invalid_response());
+    };
+    Ok(Json(restore_json(
+        &request.command_id,
+        result.observed_at_unix_ms,
+        value,
+    )))
+}
+
+/// Starts an import of a v4 volume on the Node or reads its state (decision
+/// 0041). The `tar` stream comes from a transfer of `POST /v1/transfers` or
+/// from a presigned URL.
+pub(super) async fn volume_import(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(request): Json<VolumeImportApiRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let result = dispatch_with_timeout(
+        &state,
+        &headers,
+        &request.server_id,
+        &request.command_id,
+        CAPABILITY_VOLUME_IMPORT,
+        Payload::VolumeRestore(VolumeRestoreRequest {
+            restore_id: request.restore_id,
+            step: "download".into(),
+            volume_name: request.volume_name,
+            url: request.url,
+            sha256: request.sha256,
+            archive_bytes: request.archive_bytes,
+            target_volume_name: String::new(),
+            transfer_id: request.transfer_id,
+            compression: request.compression,
         }),
         LIFECYCLE_TIMEOUT,
     )

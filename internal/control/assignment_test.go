@@ -217,7 +217,7 @@ func TestSendsAssignmentRequestWithExistingIdentityAndProtocolContract(t *testin
 		image.build.target.v1 image.build.static.v1 image.build.untrusted_source.v1 image.build.concurrent.v1
 		image.build.git_options.v1 image.build.git_https_username.v1 workload.registry_auth.v1 builder.reconcile.v1
 		image.prune.v1 volume.mounts.v1 volume.delete.v1 volume.serve.v1 volume.receive.v1 volume.transfer.v1 volume.verify.v1
-		workload.stop_timeout.v1 volume.backup.v1 volume.restore.v1 database.dump.v1 database.restore.v1 database.import.v1
+		workload.stop_timeout.v1 volume.backup.v1 volume.restore.v1 volume.import.v1 database.dump.v1 database.restore.v1 database.import.v1
 		workload.dns_search.v1 workload.files.v1 network.firewall.stack_rules.v1 discovery.names.underscore.v1
 		workload.healthcheck.exec.v1 workload.container_socket.v1 workload.user.v1 workload.runtime_options.v1
 		workload.runtime_options.v2 workload.gpu.v1 workload.exec.v1 workload.terminal.v1`)

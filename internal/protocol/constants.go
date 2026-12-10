@@ -144,6 +144,9 @@ const (
 	CapabilityVolumeBackup = "volume.backup.v1"
 	// Restores a volume backup from a presigned URL (decision 0009).
 	CapabilityVolumeRestore = "volume.restore.v1"
+	// CapabilityVolumeImport imports a `tar` stream of a v4 volume into an
+	// empty volume, from a Flux transfer or a presigned URL (decision 0041).
+	CapabilityVolumeImport = "volume.import.v1"
 	// Dumps a database with the fixed command of its engine to S3 (decision 0010).
 	CapabilityDatabaseDump = "database.dump.v1"
 	// Restores a database dump from a presigned URL (decision 0010).
@@ -253,7 +256,7 @@ var StackCapabilities = [10]string{
 	CapabilityWorkloadGPU,
 }
 
-var VolumeCapabilities = [9]string{
+var VolumeCapabilities = [10]string{
 	CapabilityVolumeMounts,
 	CapabilityVolumeDelete,
 	CapabilityVolumeServe,
@@ -263,6 +266,7 @@ var VolumeCapabilities = [9]string{
 	CapabilityWorkloadStopTimeout,
 	CapabilityVolumeBackup,
 	CapabilityVolumeRestore,
+	CapabilityVolumeImport,
 }
 
 var ExecCapabilities = [2]string{

@@ -8897,6 +8897,10 @@ func (x *VolumeBackupResult) GetError() string {
 
 // Restores a backup archive into a volume (decision 0009). Never journaled:
 // a download holds a presigned URL.
+// `volume.import.v1` (decision 0041) uses this message with the step
+// "download", `transfer_id` or `url`, and `compression`: it unpacks a `tar`
+// stream of a v4 volume into an empty volume that no container uses. Never
+// journaled.
 type VolumeRestoreRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 1 to 64 ASCII letters, digits or `-`.
@@ -8919,8 +8923,14 @@ type VolumeRestoreRequest struct {
 	ArchiveBytes uint64 `protobuf:"varint,6,opt,name=archive_bytes,json=archiveBytes,proto3" json:"archive_bytes,omitempty"`
 	// Switch: the volume that gets the restored data.
 	TargetVolumeName string `protobuf:"bytes,7,opt,name=target_volume_name,json=targetVolumeName,proto3" json:"target_volume_name,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// `volume.import.v1` only (decision 0041): a transfer of Flux, downloaded
+	// with `Agent.Download`, instead of `url`. The archive is a `tar` stream of
+	// the data of a v4 volume.
+	TransferId string `protobuf:"bytes,8,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// `volume.import.v1` only: "none", "gzip" or "zstd". Empty is "zstd".
+	Compression   string `protobuf:"bytes,9,opt,name=compression,proto3" json:"compression,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VolumeRestoreRequest) Reset() {
@@ -8998,6 +9008,20 @@ func (x *VolumeRestoreRequest) GetArchiveBytes() uint64 {
 func (x *VolumeRestoreRequest) GetTargetVolumeName() string {
 	if x != nil {
 		return x.TargetVolumeName
+	}
+	return ""
+}
+
+func (x *VolumeRestoreRequest) GetTransferId() string {
+	if x != nil {
+		return x.TransferId
+	}
+	return ""
+}
+
+func (x *VolumeRestoreRequest) GetCompression() string {
+	if x != nil {
+		return x.Compression
 	}
 	return ""
 }
@@ -11515,7 +11539,7 @@ const file_control_proto_rawDesc = "" +
 	"bytes_done\x18\x06 \x01(\x04R\tbytesDone\x12#\n" +
 	"\rarchive_bytes\x18\a \x01(\x04R\farchiveBytes\x12\x16\n" +
 	"\x06sha256\x18\b \x01(\tR\x06sha256\x12\x14\n" +
-	"\x05error\x18\t \x01(\tR\x05error\"\xe7\x01\n" +
+	"\x05error\x18\t \x01(\tR\x05error\"\xaa\x02\n" +
 	"\x14VolumeRestoreRequest\x12\x1d\n" +
 	"\n" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12\x12\n" +
@@ -11525,7 +11549,10 @@ const file_control_proto_rawDesc = "" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x12\x16\n" +
 	"\x06sha256\x18\x05 \x01(\tR\x06sha256\x12#\n" +
 	"\rarchive_bytes\x18\x06 \x01(\x04R\farchiveBytes\x12,\n" +
-	"\x12target_volume_name\x18\a \x01(\tR\x10targetVolumeName\"\x81\x01\n" +
+	"\x12target_volume_name\x18\a \x01(\tR\x10targetVolumeName\x12\x1f\n" +
+	"\vtransfer_id\x18\b \x01(\tR\n" +
+	"transferId\x12 \n" +
+	"\vcompression\x18\t \x01(\tR\vcompression\"\x81\x01\n" +
 	"\x13VolumeRestoreResult\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1f\n" +
 	"\vbytes_total\x18\x02 \x01(\x04R\n" +

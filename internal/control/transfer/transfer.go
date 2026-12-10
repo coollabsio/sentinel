@@ -176,6 +176,19 @@ func (u *unit) handlers() []control.Handler {
 			},
 		},
 		{
+			Type:        protocol.CapabilityVolumeImport,
+			Validate:    check((*controlv1.Command).GetVolumeRestore, validateVolumeImport),
+			FailureCode: "volume_restore_failed",
+			Run: func(_ context.Context, cmd *controlv1.Command, result *controlv1.CommandResult) error {
+				imported, err := u.importVolume(cmd.GetVolumeRestore())
+				if err != nil {
+					return err
+				}
+				result.Payload = &controlv1.CommandResult_VolumeRestore{VolumeRestore: imported}
+				return nil
+			},
+		},
+		{
 			Type:        protocol.CapabilityDatabaseDump,
 			Validate:    check((*controlv1.Command).GetDatabaseDump, validateDump),
 			FailureCode: "database_dump_failed",

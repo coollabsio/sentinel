@@ -251,14 +251,14 @@ impl Engine {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Compression {
+pub(crate) enum Compression {
     None,
     Gzip,
     Zstd,
 }
 
 impl Compression {
-    fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "none" => Self::None,
             "gzip" => Self::Gzip,
@@ -288,7 +288,7 @@ impl Format {
 
 /// Where the archive comes from.
 #[derive(Clone)]
-enum Source {
+pub(crate) enum Source {
     /// A presigned GetObject URL.
     Url(String),
     /// A one-time transfer of Flux.
@@ -640,7 +640,7 @@ fn download_to_file(
 }
 
 /// Opens the stream of a Flux transfer on the current connection.
-async fn flux_download(
+pub(crate) async fn flux_download(
     transfer_id: &str,
 ) -> Result<tonic::Streaming<sentinel_protocol::control::v1::DownloadChunk>, String> {
     let link = crate::connection::current_flux_link()

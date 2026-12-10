@@ -73,7 +73,7 @@ func (s *AgentService) Download(request *v1.DownloadRequest, stream grpc.ServerS
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(claims.Capabilities, protocol.CapabilityDatabaseImport) {
+	if !slices.Contains(claims.Capabilities, protocol.CapabilityDatabaseImport) && !slices.Contains(claims.Capabilities, protocol.CapabilityVolumeImport) {
 		return status.Error(codes.PermissionDenied, "the credential does not grant downloads")
 	}
 	found, ok := s.registry.Transfers().take(request.TransferId, claims.Subject)

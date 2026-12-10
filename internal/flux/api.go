@@ -83,6 +83,7 @@ func NewInternalAPI(registry *ConnectionRegistry, token string) http.Handler {
 		"/v1/commands/volume.receive":                jsonRoute(a, defaultBodyLimit, volumeReceive),
 		"/v1/commands/volume.backup":                 jsonRoute(a, defaultBodyLimit, volumeBackup),
 		"/v1/commands/volume.restore":                jsonRoute(a, defaultBodyLimit, volumeRestore),
+		"/v1/commands/volume.import":                 jsonRoute(a, defaultBodyLimit, volumeImport),
 		"/v1/commands/database.dump":                 jsonRoute(a, defaultBodyLimit, databaseDump),
 		"/v1/commands/database.restore":              jsonRoute(a, defaultBodyLimit, databaseRestore),
 		"/v1/commands/database.import":               jsonRoute(a, defaultBodyLimit, databaseImport),

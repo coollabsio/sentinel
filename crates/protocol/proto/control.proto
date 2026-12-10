@@ -1151,6 +1151,10 @@ message VolumeBackupResult {
 
 // Restores a backup archive into a volume (decision 0009). Never journaled:
 // a download holds a presigned URL.
+// `volume.import.v1` (decision 0041) uses this message with the step
+// "download", `transfer_id` or `url`, and `compression`: it unpacks a `tar`
+// stream of a v4 volume into an empty volume that no container uses. Never
+// journaled.
 message VolumeRestoreRequest {
   // 1 to 64 ASCII letters, digits or `-`.
   string restore_id = 1;
@@ -1172,6 +1176,12 @@ message VolumeRestoreRequest {
   uint64 archive_bytes = 6;
   // Switch: the volume that gets the restored data.
   string target_volume_name = 7;
+  // `volume.import.v1` only (decision 0041): a transfer of Flux, downloaded
+  // with `Agent.Download`, instead of `url`. The archive is a `tar` stream of
+  // the data of a v4 volume.
+  string transfer_id = 8;
+  // `volume.import.v1` only: "none", "gzip" or "zstd". Empty is "zstd".
+  string compression = 9;
 }
 
 message VolumeRestoreResult {

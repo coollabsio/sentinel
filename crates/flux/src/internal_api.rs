@@ -821,6 +821,7 @@ pub async fn serve(
         .route("/v1/commands/volume.receive", post(volume::volume_receive))
         .route("/v1/commands/volume.backup", post(volume::volume_backup))
         .route("/v1/commands/volume.restore", post(volume::volume_restore))
+        .route("/v1/commands/volume.import", post(volume::volume_import))
         .route("/v1/commands/database.dump", post(database::database_dump))
         .route(
             "/v1/commands/database.restore",

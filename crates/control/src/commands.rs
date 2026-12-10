@@ -28,8 +28,8 @@ use sentinel_protocol::{
     CAPABILITY_DATABASE_DUMP, CAPABILITY_DATABASE_IMPORT, CAPABILITY_DATABASE_RESTORE,
 };
 use sentinel_protocol::{
-    CAPABILITY_VOLUME_BACKUP, CAPABILITY_VOLUME_DELETE, CAPABILITY_VOLUME_RECEIVE,
-    CAPABILITY_VOLUME_RESTORE, CAPABILITY_VOLUME_SERVE,
+    CAPABILITY_VOLUME_BACKUP, CAPABILITY_VOLUME_DELETE, CAPABILITY_VOLUME_IMPORT,
+    CAPABILITY_VOLUME_RECEIVE, CAPABILITY_VOLUME_RESTORE, CAPABILITY_VOLUME_SERVE,
 };
 use sentinel_protocol::{CAPABILITY_WORKLOAD_EXEC, CAPABILITY_WORKLOAD_TERMINAL};
 use store::{CommandJournal, CommandLookup, CommandStart};
@@ -263,8 +263,8 @@ impl CommandExecutor {
         // journaled; a repeated ID reads again. volume.serve, volume.receive,
         // image.serve, and image.fetch are idempotent per transfer and carry
         // the transfer secret, which must not be stored.
-        // volume.backup, volume.restore, database.dump, database.restore, and
-        // database.import carry presigned S3 URLs.
+        // volume.backup, volume.restore, volume.import, database.dump,
+        // database.restore, and database.import carry presigned S3 URLs.
         // workload.exec and workload.terminal carry commands and sessions.
         let journaled = !matches!(
             command.command_type.as_str(),
@@ -276,6 +276,7 @@ impl CommandExecutor {
                 | CAPABILITY_IMAGE_FETCH
                 | CAPABILITY_VOLUME_BACKUP
                 | CAPABILITY_VOLUME_RESTORE
+                | CAPABILITY_VOLUME_IMPORT
                 | CAPABILITY_DATABASE_DUMP
                 | CAPABILITY_DATABASE_RESTORE
                 | CAPABILITY_DATABASE_IMPORT
@@ -421,6 +422,9 @@ impl CommandExecutor {
             (CAPABILITY_VOLUME_RESTORE, Some(Payload::VolumeRestore(request))) => {
                 crate::volume_backup::validate_restore(request).is_ok()
             }
+            (CAPABILITY_VOLUME_IMPORT, Some(Payload::VolumeRestore(request))) => {
+                crate::volume_backup::validate_import(request).is_ok()
+            }
             (CAPABILITY_DATABASE_DUMP, Some(Payload::DatabaseDump(request))) => {
                 crate::database_dump::validate_dump(request).is_ok()
             }
@@ -469,6 +473,7 @@ impl CommandExecutor {
                     | CAPABILITY_VOLUME_RECEIVE
                     | CAPABILITY_VOLUME_BACKUP
                     | CAPABILITY_VOLUME_RESTORE
+                    | CAPABILITY_VOLUME_IMPORT
                     | CAPABILITY_DATABASE_DUMP
                     | CAPABILITY_DATABASE_RESTORE
                     | CAPABILITY_DATABASE_IMPORT
@@ -866,7 +871,12 @@ impl CommandExecutor {
                 Err(message) => failed(&command.command_id, "database_restore_failed", &message),
             }
         } else if let Some(Payload::VolumeRestore(request)) = command.payload {
-            match crate::volume_backup::restore(&self.podman, &request) {
+            let outcome = if command.command_type == CAPABILITY_VOLUME_IMPORT {
+                crate::volume_backup::import(&self.podman, &request)
+            } else {
+                crate::volume_backup::restore(&self.podman, &request)
+            };
+            match outcome {
                 Ok(result) => succeeded(
                     &command.command_id,
                     command_result::Payload::VolumeRestore(result),

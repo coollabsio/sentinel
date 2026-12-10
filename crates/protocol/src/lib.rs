@@ -163,6 +163,9 @@ pub const CAPABILITY_WORKLOAD_STOP_TIMEOUT: &str = "workload.stop_timeout.v1";
 pub const CAPABILITY_VOLUME_BACKUP: &str = "volume.backup.v1";
 /// Restores a volume backup from a presigned URL (decision 0009).
 pub const CAPABILITY_VOLUME_RESTORE: &str = "volume.restore.v1";
+/// Imports a `tar` stream of a v4 volume into an empty volume, from a Flux
+/// transfer (`Agent.Download`) or a presigned URL (decision 0041).
+pub const CAPABILITY_VOLUME_IMPORT: &str = "volume.import.v1";
 /// Dumps a database with the fixed command of its engine to S3 (decision 0010).
 pub const CAPABILITY_DATABASE_DUMP: &str = "database.dump.v1";
 /// Restores a database dump from a presigned URL (decision 0010).
@@ -243,7 +246,7 @@ pub const STACK_CAPABILITIES: [&str; 10] = [
     CAPABILITY_WORKLOAD_RUNTIME_OPTIONS_V2,
     CAPABILITY_WORKLOAD_GPU,
 ];
-pub const VOLUME_CAPABILITIES: [&str; 9] = [
+pub const VOLUME_CAPABILITIES: [&str; 10] = [
     CAPABILITY_VOLUME_MOUNTS,
     CAPABILITY_VOLUME_DELETE,
     CAPABILITY_VOLUME_SERVE,
@@ -253,6 +256,7 @@ pub const VOLUME_CAPABILITIES: [&str; 9] = [
     CAPABILITY_WORKLOAD_STOP_TIMEOUT,
     CAPABILITY_VOLUME_BACKUP,
     CAPABILITY_VOLUME_RESTORE,
+    CAPABILITY_VOLUME_IMPORT,
 ];
 /// Runs one command in a managed container (decision 0018).
 pub const CAPABILITY_WORKLOAD_EXEC: &str = "workload.exec.v1";
@@ -452,6 +456,8 @@ pub mod control {
                     .field("sha256", &self.sha256)
                     .field("archive_bytes", &self.archive_bytes)
                     .field("target_volume_name", &self.target_volume_name)
+                    .field("transfer_id", &self.transfer_id)
+                    .field("compression", &self.compression)
                     .finish()
             }
         }

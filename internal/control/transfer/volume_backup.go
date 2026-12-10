@@ -671,7 +671,7 @@ func putPart(client *http.Client, url string, partNumber uint32, buffer []byte) 
 }
 
 // ---------------------------------------------------------------------------
-// volume.restore.v1
+// volume.restore.v1 and volume.import.v1
 
 type restore struct {
 	mu sync.Mutex
@@ -733,6 +733,46 @@ func validateVolumeRestore(request *controlv1.VolumeRestoreRequest) error {
 	}
 }
 
+// validateVolumeImport validates a `volume.import.v1` request: the step
+// "download" from one source, a URL or a Flux transfer.
+func validateVolumeImport(request *controlv1.VolumeRestoreRequest) error {
+	_, _, err := volumeImportPlan(request)
+	return err
+}
+
+func volumeImportPlan(request *controlv1.VolumeRestoreRequest) (archiveSource, compression, error) {
+	if !validID(request.GetRestoreId()) {
+		return archiveSource{}, 0, errors.New("The import ID is invalid.")
+	}
+	if !volumes.ValidVolumeName(request.GetVolumeName()) {
+		return archiveSource{}, 0, errors.New("The volume name is invalid.")
+	}
+	if (request.GetStep() != "" && request.GetStep() != "download") || request.GetTargetVolumeName() != "" {
+		return archiveSource{}, 0, errors.New("An import has only the download step.")
+	}
+	if !validSHA256Hex(request.GetSha256()) {
+		return archiveSource{}, 0, errors.New("The checksum is invalid.")
+	}
+	c, ok := parseCompression(request.GetCompression())
+	if !ok {
+		return archiveSource{}, 0, errors.New("The compression is not supported.")
+	}
+	location, transferID := request.GetUrl(), request.GetTransferId()
+	switch {
+	case location != "" && transferID == "":
+		if !validURL(location) {
+			return archiveSource{}, 0, errors.New("The download URL is invalid.")
+		}
+		return archiveSource{url: location}, c, nil
+	case location == "" && transferID != "":
+		if !validID(transferID) {
+			return archiveSource{}, 0, errors.New("The transfer ID is invalid.")
+		}
+		return archiveSource{transferID: transferID}, c, nil
+	}
+	return archiveSource{}, 0, errors.New("An import needs a download URL or a transfer, not both.")
+}
+
 // snapshot is the state of the restore. The caller holds r.mu.
 func (r *restore) snapshot() *controlv1.VolumeRestoreResult {
 	if r.state == passFailed {
@@ -757,11 +797,26 @@ func (u *unit) restoreVolume(request *controlv1.VolumeRestoreRequest) (*controlv
 		}
 		return &controlv1.VolumeRestoreResult{State: passSucceeded.String()}, nil
 	}
+	return u.unpackVolume(request, archiveSource{url: request.GetUrl()}, compressionZstd)
+}
+
+// importVolume runs `volume.import.v1`.
+func (u *unit) importVolume(request *controlv1.VolumeRestoreRequest) (*controlv1.VolumeRestoreResult, error) {
+	source, c, err := volumeImportPlan(request)
+	if err != nil {
+		return nil, err
+	}
+	return u.unpackVolume(request, source, c)
+}
+
+// unpackVolume downloads an archive into the emptied volume in the
+// background, and returns the state of the download.
+func (u *unit) unpackVolume(request *controlv1.VolumeRestoreRequest, source archiveSource, c compression) (*controlv1.VolumeRestoreResult, error) {
+	podman := u.node.Podman
 	volumeName := request.GetVolumeName()
-	location := request.GetUrl()
 	sum := request.GetSha256()
 	archiveBytes := request.GetArchiveBytes()
-	return u.startOrPollRestore(request.GetRestoreId(), fmt.Sprintf("volume %s %s", volumeName, sum), archiveBytes,
+	return u.startOrPollRestore(request.GetRestoreId(), fmt.Sprintf("volume %s %s %s", volumeName, sum, c), archiveBytes,
 		func() (restoreRunner, error) {
 			// The download empties the volume, so it never writes into live data.
 			users, err := volumes.ContainersUsing(podman, volumeName, true)
@@ -779,7 +834,7 @@ func (u *unit) restoreVolume(request *controlv1.VolumeRestoreRequest) (*controlv
 				return nil, err
 			}
 			return func(r *restore) error {
-				err := download(mount, location, sum, archiveBytes, r)
+				err := download(mount, source, c, sum, archiveBytes, r)
 				if err != nil {
 					_ = emptyDirectory(mount)
 				}
@@ -878,67 +933,95 @@ func copyChunks(body io.Reader, write func([]byte) error) error {
 	}
 }
 
-// download downloads the archive into the empty volume through
-// `zstd -d | tar -x` and checks its size and SHA-256 at the end.
-func download(mount, location, sum string, archiveBytes uint64, r *restore) error {
+// download downloads the archive into the empty volume through the
+// decompressor of c and `tar -x`, and checks its size and SHA-256 at the end.
+func download(mount string, source archiveSource, c compression, sum string, archiveBytes uint64, r *restore) error {
 	if err := emptyDirectory(mount); err != nil {
 		return err
 	}
-	client := newHTTPClient()
-	defer client.CloseIdleConnections()
-	var zstdErrors, tarErrors bytes.Buffer
-	zstd := exec.Command("zstd", "-d", "-q", "-c")
-	zstd.Stderr = &zstdErrors
-	input, err := zstd.StdinPipe()
-	if err != nil {
-		return errors.New("zstd could not be started.")
-	}
-	pipeOut, pipeIn, err := os.Pipe()
-	if err != nil {
-		return errors.New("zstd could not be started.")
-	}
-	zstd.Stdout = pipeIn
-	err = zstd.Start()
-	pipeIn.Close()
-	if err != nil {
-		pipeOut.Close()
-		return spawnError(err, "zstd")
-	}
+	var decompressErrors, tarErrors bytes.Buffer
 	tar := exec.Command("tar", slices.Concat(tarFlags, []string{"-xf", "-", "-C", mount})...)
-	tar.Stdin = pipeOut
 	tar.Stderr = &tarErrors
-	err = tar.Start()
-	pipeOut.Close()
-	if err != nil {
-		_ = zstd.Process.Kill()
-		_ = zstd.Wait()
-		return spawnError(err, "tar")
+	var decompress *exec.Cmd
+	var program string
+	switch c {
+	case compressionGzip:
+		decompress, program = exec.Command("gzip", "-d", "-c"), "gzip"
+	case compressionZstd:
+		decompress, program = exec.Command("zstd", "-d", "-q", "-c"), "zstd"
+	}
+	var input io.WriteCloser
+	if decompress == nil {
+		pipe, err := tar.StdinPipe()
+		if err != nil {
+			return errors.New("tar could not be started.")
+		}
+		input = pipe
+		if err := tar.Start(); err != nil {
+			return spawnError(err, "tar")
+		}
+	} else {
+		decompress.Stderr = &decompressErrors
+		pipe, err := decompress.StdinPipe()
+		if err != nil {
+			return fmt.Errorf("%s could not be started.", program)
+		}
+		input = pipe
+		pipeOut, pipeIn, err := os.Pipe()
+		if err != nil {
+			return fmt.Errorf("%s could not be started.", program)
+		}
+		decompress.Stdout = pipeIn
+		err = decompress.Start()
+		pipeIn.Close()
+		if err != nil {
+			pipeOut.Close()
+			return spawnError(err, program)
+		}
+		tar.Stdin = pipeOut
+		err = tar.Start()
+		pipeOut.Close()
+		if err != nil {
+			_ = decompress.Process.Kill()
+			_ = decompress.Wait()
+			return spawnError(err, "tar")
+		}
 	}
 
 	hasher := sha256.New()
 	var done uint64
+	write := func(chunk []byte) error {
+		hasher.Write(chunk)
+		if _, err := input.Write(chunk); err != nil {
+			return errors.New("The archive could not be unpacked.")
+		}
+		done += uint64(len(chunk))
+		r.setBytesDone(done)
+		return nil
+	}
 	downloaded := func() error {
-		response, err := getArchive(client, location, r)
+		if source.transferID != "" {
+			return fluxDownload(source.transferID, write)
+		}
+		client := newHTTPClient()
+		defer client.CloseIdleConnections()
+		response, err := getArchive(client, source.url, r)
 		if err != nil {
 			return err
 		}
 		defer response.Body.Close()
-		return copyChunks(response.Body, func(chunk []byte) error {
-			hasher.Write(chunk)
-			if _, err := input.Write(chunk); err != nil {
-				return errors.New("The archive could not be unpacked.")
-			}
-			done += uint64(len(chunk))
-			r.setBytesDone(done)
-			return nil
-		})
+		return copyChunks(response.Body, write)
 	}()
 	input.Close()
 	if downloaded != nil {
-		_ = zstd.Process.Kill()
+		if decompress != nil {
+			_ = decompress.Process.Kill()
+		}
 		_ = tar.Process.Kill()
 	}
-	_ = zstd.Wait()
+	if decompress != nil {
+		_ = decompress.Wait()
+	}
 	_ = tar.Wait()
 	if downloaded != nil {
 		return downloaded
@@ -949,8 +1032,8 @@ func download(mount, location, sum string, archiveBytes uint64, r *restore) erro
 	if hexSum(hasher) != sum {
 		return errors.New("The checksum of the archive does not match the backup.")
 	}
-	if !succeeded(zstd) {
-		return fmt.Errorf("zstd failed: %s", drained(&zstdErrors))
+	if decompress != nil && !succeeded(decompress) {
+		return fmt.Errorf("%s failed: %s", program, drained(&decompressErrors))
 	}
 	if !succeeded(tar) {
 		return fmt.Errorf("tar failed: %s", drained(&tarErrors))

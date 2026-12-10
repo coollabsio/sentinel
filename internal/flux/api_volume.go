@@ -229,6 +229,43 @@ func volumeRestore(ctx context.Context, a *internalAPI, header http.Header, requ
 	return restoreJSON(request.CommandID, result.ObservedAtUnixMs, value), nil
 }
 
+type volumeImportRequest struct {
+	ServerID     string `json:"server_id"`
+	CommandID    string `json:"command_id"`
+	RestoreID    string `json:"restore_id"`
+	VolumeName   string `json:"volume_name"`
+	URL          string `json:"url,default"`
+	SHA256       string `json:"sha256"`
+	ArchiveBytes uint64 `json:"archive_bytes,default"`
+	TransferID   string `json:"transfer_id,default"`
+	Compression  string `json:"compression,default"`
+}
+
+// volumeImport starts an import of a v4 volume on the Node or reads its
+// state (decision 0041). The `tar` stream comes from a transfer of
+// `POST /v1/transfers` or from a presigned URL.
+func volumeImport(ctx context.Context, a *internalAPI, header http.Header, request *volumeImportRequest) (any, error) {
+	result, err := a.dispatchWithTimeout(ctx, header, request.ServerID, request.CommandID, protocol.CapabilityVolumeImport,
+		&v1.Command{Payload: &v1.Command_VolumeRestore{VolumeRestore: &v1.VolumeRestoreRequest{
+			RestoreId:    request.RestoreID,
+			Step:         "download",
+			VolumeName:   request.VolumeName,
+			Url:          request.URL,
+			Sha256:       request.SHA256,
+			ArchiveBytes: request.ArchiveBytes,
+			TransferId:   request.TransferID,
+			Compression:  request.Compression,
+		}}}, lifecycleTimeout)
+	if err != nil {
+		return nil, err
+	}
+	value := result.GetVolumeRestore()
+	if value == nil {
+		return nil, errInvalidSentinelResponse
+	}
+	return restoreJSON(request.CommandID, result.ObservedAtUnixMs, value), nil
+}
+
 // restoreJSON is the state of a volume restore or a database restore.
 func restoreJSON(commandID string, observedAtUnixMs int64, value *v1.VolumeRestoreResult) map[string]any {
 	return map[string]any{

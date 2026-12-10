@@ -9,7 +9,9 @@ use sentinel_protocol::control::v1::{
     AgentMessage, ControlMessage, DownloadChunk, DownloadRequest, EventAck, Welcome,
     control_message,
 };
-use sentinel_protocol::{CAPABILITY_DATABASE_IMPORT, CAPABILITY_WORKLOAD_RECONCILE};
+use sentinel_protocol::{
+    CAPABILITY_DATABASE_IMPORT, CAPABILITY_VOLUME_IMPORT, CAPABILITY_WORKLOAD_RECONCILE,
+};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -75,11 +77,9 @@ impl Agent for AgentService {
             .ok()
             .filter(|claims| !self.registry.is_revoked(&claims.subject, claims.issued_at))
             .ok_or_else(|| Status::unauthenticated("invalid credential"))?;
-        if !claims
-            .capabilities
-            .iter()
-            .any(|capability| capability == CAPABILITY_DATABASE_IMPORT)
-        {
+        if !claims.capabilities.iter().any(|capability| {
+            capability == CAPABILITY_DATABASE_IMPORT || capability == CAPABILITY_VOLUME_IMPORT
+        }) {
             return Err(Status::permission_denied(
                 "the credential does not grant downloads",
             ));

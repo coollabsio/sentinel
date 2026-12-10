@@ -37,7 +37,7 @@ func TestTransferCommandsAreJournaledLikeRust(t *testing.T) {
 			t.Errorf("%s: journaled %v, read-only %v", handler.Type, handler.Journaled, handler.ReadOnly)
 		}
 	}
-	want := "volume.delete.v1 volume.serve.v1 volume.receive.v1 volume.backup.v1 volume.restore.v1 database.dump.v1 database.restore.v1 database.import.v1 image.serve.v1 image.fetch.v1"
+	want := "volume.delete.v1 volume.serve.v1 volume.receive.v1 volume.backup.v1 volume.restore.v1 volume.import.v1 database.dump.v1 database.restore.v1 database.import.v1 image.serve.v1 image.fetch.v1"
 	if got := strings.Join(types, " "); got != want {
 		t.Fatalf("handlers %s", got)
 	}

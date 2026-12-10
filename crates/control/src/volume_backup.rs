@@ -10,6 +10,10 @@
 //! volumes (`switch`), so a workload gets the restored data under the name of
 //! its volume.
 //!
+//! `volume.import.v1` (decision 0041) unpacks a `tar` stream of a v4 volume
+//! into an empty volume, from a Flux transfer or a presigned URL, compressed
+//! with gzip, zstd, or not at all.
+//!
 //! The requests hold presigned URLs, so they are never journaled, state is in
 //! memory only, and no error contains a URL.
 //!
@@ -30,6 +34,7 @@ use sentinel_protocol::control::v1::{
 use sha2::{Digest, Sha256};
 
 use crate::commands::valid_container_name;
+use crate::database_dump::{Compression, Source};
 use crate::network::output_with_timeout;
 use crate::volume_transfer::used_bytes;
 use crate::volumes::{containers_using, ensure_volumes, mountpoint, valid_volume_name};
@@ -761,6 +766,39 @@ pub(crate) fn validate_restore(request: &VolumeRestoreRequest) -> Result<(), Str
     }
 }
 
+/// Validates a `volume.import.v1` request: the step "download" from one
+/// source, a URL or a Flux transfer.
+pub(crate) fn validate_import(request: &VolumeRestoreRequest) -> Result<(), String> {
+    import_plan(request).map(|_| ())
+}
+
+fn import_plan(request: &VolumeRestoreRequest) -> Result<(Source, Compression), String> {
+    if !valid_id(&request.restore_id) {
+        return Err("The import ID is invalid.".into());
+    }
+    if !valid_volume_name(&request.volume_name) {
+        return Err("The volume name is invalid.".into());
+    }
+    if !matches!(request.step.as_str(), "" | "download") || !request.target_volume_name.is_empty() {
+        return Err("An import has only the download step.".into());
+    }
+    if !valid_sha256(&request.sha256) {
+        return Err("The checksum is invalid.".into());
+    }
+    let compression =
+        Compression::parse(&request.compression).ok_or("The compression is not supported.")?;
+    let source = match (request.url.is_empty(), request.transfer_id.is_empty()) {
+        (false, true) if valid_url(&request.url) => Source::Url(request.url.clone()),
+        (false, true) => return Err("The download URL is invalid.".into()),
+        (true, false) if valid_id(&request.transfer_id) => {
+            Source::Transfer(request.transfer_id.clone())
+        }
+        (true, false) => return Err("The transfer ID is invalid.".into()),
+        _ => return Err("An import needs a download URL or a transfer, not both.".into()),
+    };
+    Ok((source, compression))
+}
+
 fn restore_snapshot(restore: &mut Restore) -> VolumeRestoreResult {
     if restore.state == State::Failed {
         restore.failure_reported = true;
@@ -786,14 +824,38 @@ pub(crate) fn restore(
         });
     }
 
+    unpack(
+        podman,
+        request,
+        Source::Url(request.url.clone()),
+        Compression::Zstd,
+    )
+}
+
+/// Runs `volume.import.v1`.
+pub(crate) fn import(
+    podman: &Path,
+    request: &VolumeRestoreRequest,
+) -> Result<VolumeRestoreResult, String> {
+    let (source, compression) = import_plan(request)?;
+    unpack(podman, request, source, compression)
+}
+
+/// Downloads an archive into the emptied volume `volume_name` in the
+/// background, and returns the state of the download.
+fn unpack(
+    podman: &Path,
+    request: &VolumeRestoreRequest,
+    source: Source,
+    compression: Compression,
+) -> Result<VolumeRestoreResult, String> {
     let podman = podman.to_path_buf();
     let volume_name = request.volume_name.clone();
-    let url = request.url.clone();
     let sha256 = request.sha256.clone();
     let archive_bytes = request.archive_bytes;
     start_or_poll_restore(
         &request.restore_id,
-        format!("volume {volume_name} {sha256}"),
+        format!("volume {volume_name} {sha256} {compression:?}"),
         archive_bytes,
         move || {
             // The download empties the volume, so it never writes into live data.
@@ -807,7 +869,8 @@ pub(crate) fn restore(
             ensure_volumes(&podman, [volume_name.as_str()])?;
             let mount = PathBuf::from(mountpoint(&podman, &volume_name)?);
             Ok(Box::new(move |shared: &SharedRestore| {
-                let outcome = download(&mount, &url, &sha256, archive_bytes, shared);
+                let outcome =
+                    download(&mount, &source, compression, &sha256, archive_bytes, shared);
                 if outcome.is_err() {
                     let _ = empty_directory(&mount);
                 }
@@ -880,84 +943,127 @@ pub(crate) fn start_or_poll_restore(
     Ok(snapshot)
 }
 
-/// Downloads the archive into the empty volume through `zstd -d | tar -x` and
-/// checks its size and SHA-256 at the end.
+/// Downloads the archive into the empty volume through the decompressor of
+/// `compression` and `tar -x`, and checks its size and SHA-256 at the end.
 fn download(
     mount: &Path,
-    url: &str,
+    source: &Source,
+    compression: Compression,
     sha256: &str,
     archive_bytes: u64,
     shared: &SharedRestore,
 ) -> Result<(), String> {
     empty_directory(mount)?;
     let (runtime, client) = http_client()?;
-    let mut zstd = spawn(
-        Command::new("zstd")
-            .args(["-d", "-q", "-c"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped()),
-        "zstd",
-    )?;
-    let zstd_errors = drain(zstd.stderr.take());
-    let Some(zstd_output) = zstd.stdout.take() else {
-        kill(&mut zstd);
-        return Err("zstd could not be started.".into());
+    let decoder: Option<(&str, &[&str])> = match compression {
+        Compression::None => None,
+        Compression::Gzip => Some(("gzip", &["-d", "-c"])),
+        Compression::Zstd => Some(("zstd", &["-d", "-q", "-c"])),
+    };
+    let mut decompress = match decoder {
+        Some((program, arguments)) => {
+            let mut child = spawn(
+                Command::new(program)
+                    .args(arguments)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped()),
+                program,
+            )?;
+            let errors = drain(child.stderr.take());
+            Some((child, errors, program))
+        }
+        None => None,
+    };
+    let tar_input = match decompress.as_mut() {
+        Some((child, _, program)) => match child.stdout.take() {
+            Some(output) => Stdio::from(output),
+            None => {
+                kill(child);
+                return Err(format!("{program} could not be started."));
+            }
+        },
+        None => Stdio::piped(),
     };
     let mut tar = match spawn(
         Command::new("tar")
             .args(TAR_FLAGS)
             .args(["-xf", "-", "-C"])
             .arg(mount)
-            .stdin(Stdio::from(zstd_output))
+            .stdin(tar_input)
             .stdout(Stdio::null())
             .stderr(Stdio::piped()),
         "tar",
     ) {
         Ok(tar) => tar,
         Err(error) => {
-            kill(&mut zstd);
+            if let Some((child, _, _)) = decompress.as_mut() {
+                kill(child);
+            }
             return Err(error);
         }
     };
     let tar_errors = drain(tar.stderr.take());
-    let mut input = zstd.stdin.take();
+    let mut input = match decompress.as_mut() {
+        Some((child, _, _)) => child.stdin.take(),
+        None => tar.stdin.take(),
+    };
 
     let mut hasher = Sha256::new();
     let downloaded = runtime.block_on(async {
         let input = input
             .as_mut()
-            .ok_or("zstd could not be started.".to_string())?;
-        let mut response = client.get(url).send().await.map_err(http_error)?;
-        if !response.status().is_success() {
-            return Err(rejected(response, "the download").await);
-        }
-        if let Some(length) = response.content_length()
-            && let Ok(mut restore) = shared.lock()
-        {
-            restore.bytes_total = length;
-        }
+            .ok_or("The archive could not be unpacked.".to_string())?;
         let mut done = 0u64;
-        while let Some(chunk) = response.chunk().await.map_err(http_error)? {
-            hasher.update(&chunk);
+        let mut write = |chunk: &[u8]| -> Result<(), String> {
+            hasher.update(chunk);
             input
-                .write_all(&chunk)
+                .write_all(chunk)
                 .map_err(|_| "The archive could not be unpacked.".to_string())?;
             done += chunk.len() as u64;
             if let Ok(mut restore) = shared.lock() {
                 restore.bytes_done = done;
+            }
+            Ok(())
+        };
+        match source {
+            Source::Url(url) => {
+                let mut response = client.get(url).send().await.map_err(http_error)?;
+                if !response.status().is_success() {
+                    return Err(rejected(response, "the download").await);
+                }
+                if let Some(length) = response.content_length()
+                    && let Ok(mut restore) = shared.lock()
+                {
+                    restore.bytes_total = length;
+                }
+                while let Some(chunk) = response.chunk().await.map_err(http_error)? {
+                    write(&chunk)?;
+                }
+            }
+            Source::Transfer(transfer_id) => {
+                let mut stream = crate::database_dump::flux_download(transfer_id).await?;
+                while let Some(chunk) = stream.message().await.map_err(|status| {
+                    format!("The download from Flux failed: {}", status.message())
+                })? {
+                    write(&chunk.data)?;
+                }
             }
         }
         Ok(done)
     });
     drop(input);
     if downloaded.is_err() {
-        kill(&mut zstd);
+        if let Some((child, _, _)) = decompress.as_mut() {
+            kill(child);
+        }
         kill(&mut tar);
     }
-    let zstd_status = zstd.wait();
+    let decompressed = decompress.map(|(mut child, errors, program)| {
+        let status = child.wait();
+        (status, errors.join().unwrap_or_default(), program)
+    });
     let tar_status = tar.wait();
-    let zstd_errors = zstd_errors.join().unwrap_or_default();
     let tar_errors = tar_errors.join().unwrap_or_default();
     let done = downloaded?;
     if archive_bytes > 0 && done != archive_bytes {
@@ -968,8 +1074,10 @@ fn download(
     if hex(&hasher.finalize()) != sha256 {
         return Err("The checksum of the archive does not match the backup.".into());
     }
-    if !zstd_status.is_ok_and(|status| status.success()) {
-        return Err(format!("zstd failed: {zstd_errors}"));
+    if let Some((status, errors, program)) = decompressed
+        && !status.is_ok_and(|status| status.success())
+    {
+        return Err(format!("{program} failed: {errors}"));
     }
     if !tar_status.is_ok_and(|status| status.success()) {
         return Err(format!("tar failed: {tar_errors}"));
@@ -1024,4 +1132,167 @@ fn switch(podman: &Path, request: &VolumeRestoreRequest) -> Result<(), String> {
         rename(&parked, &source)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    fn import_request() -> VolumeRestoreRequest {
+        VolumeRestoreRequest {
+            restore_id: "move-1".into(),
+            step: "download".into(),
+            volume_name: "coolify-vol-data".into(),
+            sha256: "a".repeat(64),
+            archive_bytes: 10,
+            transfer_id: "transfer-1".into(),
+            compression: "gzip".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn volume_import_accepts_one_source_and_fixed_compressions() {
+        let request = import_request();
+        assert!(validate_import(&request).is_ok());
+        let from_url = VolumeRestoreRequest {
+            url: "https://s3.example/volume".into(),
+            transfer_id: String::new(),
+            compression: String::new(),
+            step: String::new(),
+            ..request.clone()
+        };
+        assert!(validate_import(&from_url).is_ok());
+        for invalid in [
+            VolumeRestoreRequest {
+                url: "https://s3.example/volume".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                transfer_id: String::new(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                transfer_id: "../x".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                compression: "bzip2".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                step: "switch".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                target_volume_name: "coolify-vol-other".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                volume_name: "../etc".into(),
+                ..request.clone()
+            },
+            VolumeRestoreRequest {
+                sha256: "x".into(),
+                ..request
+            },
+        ] {
+            assert!(validate_import(&invalid).is_err(), "{invalid:?}");
+        }
+    }
+
+    /// Serves `body` one time over HTTP and returns its URL.
+    fn serve_once(body: Vec<u8>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(header.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        });
+        format!("http://{address}/volume")
+    }
+
+    fn shared_restore() -> SharedRestore {
+        Arc::new(Mutex::new(Restore {
+            identity: String::new(),
+            state: State::Running,
+            bytes_total: 0,
+            bytes_done: 0,
+            error: String::new(),
+            finished_at: None,
+            failure_reported: false,
+        }))
+    }
+
+    #[test]
+    fn volume_import_unpacks_an_uncompressed_and_a_gzip_tar() {
+        let source = tempfile::tempdir().unwrap();
+        std::fs::create_dir(source.path().join("nested")).unwrap();
+        std::fs::write(source.path().join("nested/data.txt"), b"v4 data").unwrap();
+        let archive = Command::new("tar")
+            .args(["-cf", "-", "-C"])
+            .arg(source.path())
+            .arg(".")
+            .output()
+            .unwrap()
+            .stdout;
+        let mut gzip = Command::new("gzip")
+            .arg("-c")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        gzip.stdin.take().unwrap().write_all(&archive).unwrap();
+        let gzipped = gzip.wait_with_output().unwrap().stdout;
+
+        for (body, compression) in [(archive, Compression::None), (gzipped, Compression::Gzip)] {
+            let mount = tempfile::tempdir().unwrap();
+            std::fs::write(mount.path().join("stale"), b"old").unwrap();
+            let sha256 = hex(&Sha256::digest(&body));
+            let size = body.len() as u64;
+            let url = serve_once(body);
+            download(
+                mount.path(),
+                &Source::Url(url),
+                compression,
+                &sha256,
+                size,
+                &shared_restore(),
+            )
+            .unwrap();
+            assert_eq!(
+                std::fs::read(mount.path().join("nested/data.txt")).unwrap(),
+                b"v4 data"
+            );
+            assert!(!mount.path().join("stale").exists());
+        }
+
+        let mount = tempfile::tempdir().unwrap();
+        let url = serve_once(b"not a tar".to_vec());
+        let error = download(
+            mount.path(),
+            &Source::Url(url),
+            Compression::None,
+            &"0".repeat(64),
+            0,
+            &shared_restore(),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("checksum") || error.contains("tar"),
+            "{error}"
+        );
+    }
 }
