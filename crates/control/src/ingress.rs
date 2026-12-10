@@ -634,7 +634,9 @@ pub(crate) fn static_response(status: u16, body: &str) -> Value {
 
 /// Renders the complete Caddy JSON configuration. The output is deterministic:
 /// routes are sorted by host and then longest path first, and upstreams list
-/// this Node's endpoints first, then the others, each by address.
+/// this Node's endpoints first, then the others, each by address. Requests go
+/// to the upstreams in turn, so every replica of a workload gets traffic, also
+/// a replica on a Node without ingress.
 ///
 /// Port 80 answers ACME challenges first. A host with a loaded certificate is
 /// served on 443 and redirected there from 80 unless it allows HTTP; other
@@ -726,7 +728,7 @@ pub(crate) fn render_caddy_config(
                     "handler": "reverse_proxy",
                     "upstreams": dials,
                     "load_balancing": {
-                        "selection_policy": {"policy": "first"},
+                        "selection_policy": {"policy": "round_robin"},
                         "try_duration": "5s",
                         "try_interval": "250ms",
                     },
@@ -2101,7 +2103,7 @@ mod tests {
     }
 
     #[test]
-    fn renders_local_upstreams_first_with_passive_health_and_first_policy() {
+    fn renders_local_upstreams_first_with_passive_health_and_round_robin() {
         let rendered = config(
             &[stored("app.example.com", "web", 3000)],
             &[
@@ -2134,7 +2136,7 @@ mod tests {
         );
         assert_eq!(
             proxy["load_balancing"],
-            json!({"selection_policy": {"policy": "first"}, "try_duration": "5s", "try_interval": "250ms"})
+            json!({"selection_policy": {"policy": "round_robin"}, "try_duration": "5s", "try_interval": "250ms"})
         );
         assert_eq!(
             proxy["health_checks"],

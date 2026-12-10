@@ -73,7 +73,8 @@ type hostRoutes struct {
 // renderCaddyConfig renders the complete Caddy JSON configuration. The
 // output is deterministic: routes are sorted by host and then longest path
 // first, and upstreams list this Node's endpoints first, then the others,
-// each by address.
+// each by address. Requests go to the upstreams in turn, so every replica of
+// a workload gets traffic, also a replica on a Node without ingress.
 //
 // Port 80 answers ACME challenges first. A host with a loaded certificate is
 // served on 443 and redirected there from 80 unless it allows HTTP; other
@@ -153,7 +154,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 					"handler":   "reverse_proxy",
 					"upstreams": dials,
 					"load_balancing": obj{
-						"selection_policy": obj{"policy": "first"},
+						"selection_policy": obj{"policy": "round_robin"},
 						"try_duration":     "5s",
 						"try_interval":     "250ms",
 					},
