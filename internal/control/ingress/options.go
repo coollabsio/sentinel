@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
@@ -20,6 +21,10 @@ const (
 	maxHeaderValue  = 1024
 	maxUsername     = 64
 	headerNameExtra = "!#$%&'*+-.^_`|~"
+	maxCookieName   = 64
+	maxCookieMaxAge = 31536000
+	minCookieSecret = 16
+	maxCookieSecret = 128
 )
 
 // forbiddenHeaders are connection, framing, proxy, and forwarding headers.
@@ -43,7 +48,8 @@ type header struct {
 // routeOptions are the proxy options of one route (ingress.route_options.v1):
 // basic auth, an IP allow list, request and response headers, and
 // compression. Each option becomes a fixed Caddy handler; a value is only
-// ever a JSON string in a fixed place.
+// ever a JSON string in a fixed place. The sticky session cookie
+// (ingress.sticky_sessions.v1) becomes the selection policy of the proxy.
 type routeOptions struct {
 	basicAuthUsername     string
 	basicAuthPasswordHash string
@@ -51,6 +57,9 @@ type routeOptions struct {
 	requestHeaders        []header
 	responseHeaders       []header
 	compress              bool
+	stickyCookieName      string
+	stickyMaxAgeSeconds   uint32
+	stickySecret          string
 }
 
 func optionsOf(route *controlv1.IngressRoute) routeOptions {
@@ -68,12 +77,16 @@ func optionsOf(route *controlv1.IngressRoute) routeOptions {
 		requestHeaders:        headers(route.GetRequestHeaders()),
 		responseHeaders:       headers(route.GetResponseHeaders()),
 		compress:              route.GetCompress(),
+		stickyCookieName:      route.GetStickySessionCookieName(),
+		stickyMaxAgeSeconds:   route.GetStickySessionMaxAgeSeconds(),
+		stickySecret:          route.GetStickySessionSecret(),
 	}
 }
 
 func (o routeOptions) isEmpty() bool {
 	return o.basicAuthUsername == "" && o.basicAuthPasswordHash == "" && len(o.allowedIPs) == 0 &&
-		len(o.requestHeaders) == 0 && len(o.responseHeaders) == 0 && !o.compress
+		len(o.requestHeaders) == 0 && len(o.responseHeaders) == 0 && !o.compress &&
+		o.stickyCookieName == "" && o.stickyMaxAgeSeconds == 0 && o.stickySecret == ""
 }
 
 func (o routeOptions) equal(other routeOptions) bool {
@@ -82,7 +95,10 @@ func (o routeOptions) equal(other routeOptions) bool {
 		slices.Equal(o.allowedIPs, other.allowedIPs) &&
 		slices.Equal(o.requestHeaders, other.requestHeaders) &&
 		slices.Equal(o.responseHeaders, other.responseHeaders) &&
-		o.compress == other.compress
+		o.compress == other.compress &&
+		o.stickyCookieName == other.stickyCookieName &&
+		o.stickyMaxAgeSeconds == other.stickyMaxAgeSeconds &&
+		o.stickySecret == other.stickySecret
 }
 
 // stored is the form in Corrosion: empty without options, else canonical
@@ -145,6 +161,18 @@ func (o routeOptions) stored() string {
 		field("compress")
 		out = append(out, "true"...)
 	}
+	if o.stickyCookieName != "" {
+		field("sticky_session_cookie_name")
+		out = appendString(out, o.stickyCookieName)
+	}
+	if o.stickyMaxAgeSeconds > 0 {
+		field("sticky_session_max_age_seconds")
+		out = strconv.AppendUint(out, uint64(o.stickyMaxAgeSeconds), 10)
+	}
+	if o.stickySecret != "" {
+		field("sticky_session_secret")
+		out = appendString(out, o.stickySecret)
+	}
 	return string(append(out, '}'))
 }
 
@@ -178,6 +206,12 @@ func parseStoredOptions(value string) (routeOptions, error) {
 			if bytes.Equal(raw, []byte("null")) {
 				err = errStoredOptions
 			}
+		case "sticky_session_cookie_name":
+			options.stickyCookieName, err = strictString(raw)
+		case "sticky_session_max_age_seconds":
+			options.stickyMaxAgeSeconds, err = strictUint32(raw)
+		case "sticky_session_secret":
+			options.stickySecret, err = strictString(raw)
 		default:
 			err = errStoredOptions
 		}
@@ -273,6 +307,15 @@ func strictString(raw json.RawMessage) (string, error) {
 	return s, nil
 }
 
+// strictUint32 accepts a JSON integer without a sign, fraction, or exponent.
+func strictUint32(raw json.RawMessage) (uint32, error) {
+	value, err := strconv.ParseUint(string(raw), 10, 32)
+	if err != nil || (len(raw) > 1 && raw[0] == '0') {
+		return 0, errStoredOptions
+	}
+	return uint32(value), nil
+}
+
 func (o routeOptions) validate() error {
 	switch {
 	case o.basicAuthUsername == "" && o.basicAuthPasswordHash == "":
@@ -302,7 +345,66 @@ func (o routeOptions) validate() error {
 	if err := validateHeaders(o.requestHeaders, "request"); err != nil {
 		return err
 	}
-	return validateHeaders(o.responseHeaders, "response")
+	if err := validateHeaders(o.responseHeaders, "response"); err != nil {
+		return err
+	}
+	return o.validateStickySession()
+}
+
+func (o routeOptions) validateStickySession() error {
+	if o.stickyCookieName == "" {
+		if o.stickyMaxAgeSeconds != 0 || o.stickySecret != "" {
+			return errors.New("The sticky session of an ingress route needs a cookie name.")
+		}
+		return nil
+	}
+	if !validCookieName(o.stickyCookieName) {
+		return fmt.Errorf("The sticky session cookie name of an ingress route must have 1 to %d lowercase letters, digits, - or _, and start with a letter.", maxCookieName)
+	}
+	if o.stickyMaxAgeSeconds > maxCookieMaxAge {
+		return fmt.Errorf("The sticky session cookie of an ingress route lasts at most %d seconds.", maxCookieMaxAge)
+	}
+	valid := len(o.stickySecret) >= minCookieSecret && len(o.stickySecret) <= maxCookieSecret
+	for i := 0; valid && i < len(o.stickySecret); i++ {
+		valid = printableASCII(o.stickySecret[i])
+	}
+	if !valid {
+		return fmt.Errorf("The sticky session secret of an ingress route must have %d to %d printable ASCII characters.", minCookieSecret, maxCookieSecret)
+	}
+	return nil
+}
+
+// validCookieName accepts `^[a-z][a-z0-9_-]*$`, the rule of Coolify.
+func validCookieName(name string) bool {
+	if name == "" || len(name) > maxCookieName || name[0] < 'a' || name[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		if c := name[i]; !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// selectionPolicy is the load balancing policy of the proxy: round robin, or
+// with a sticky session the cookie policy of Caddy, which falls back to round
+// robin for a request without a valid cookie. Caddy marks the cookie Secure
+// on its own when the request came over TLS.
+func (o routeOptions) selectionPolicy() obj {
+	if o.stickyCookieName == "" {
+		return obj{"policy": "round_robin"}
+	}
+	policy := obj{
+		"policy":   "cookie",
+		"name":     o.stickyCookieName,
+		"secret":   o.stickySecret,
+		"fallback": obj{"policy": "round_robin"},
+	}
+	if o.stickyMaxAgeSeconds > 0 {
+		policy["max_age"] = fmt.Sprintf("%ds", o.stickyMaxAgeSeconds)
+	}
+	return policy
 }
 
 // handlers are the Caddy handlers before the proxy, in the order of decision

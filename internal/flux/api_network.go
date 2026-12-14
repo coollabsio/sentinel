@@ -375,6 +375,9 @@ type ingressRouteRequest struct {
 	RequestHeaders        []ingressHeaderRequest `json:"request_headers,default"`
 	ResponseHeaders       []ingressHeaderRequest `json:"response_headers,default"`
 	Compress              bool                   `json:"compress,default"`
+	StickyCookieName      string                 `json:"sticky_session_cookie_name,default"`
+	StickyMaxAgeSeconds   uint32                 `json:"sticky_session_max_age_seconds,default"`
+	StickySecret          string                 `json:"sticky_session_secret,default"`
 }
 
 func (r *ingressRouteRequest) hasOptions() bool {
@@ -384,6 +387,10 @@ func (r *ingressRouteRequest) hasOptions() bool {
 		len(r.RequestHeaders) > 0 ||
 		len(r.ResponseHeaders) > 0 ||
 		r.Compress
+}
+
+func (r *ingressRouteRequest) hasStickySession() bool {
+	return r.StickyCookieName != "" || r.StickyMaxAgeSeconds != 0 || r.StickySecret != ""
 }
 
 func ingressHeaders(headers []ingressHeaderRequest) []*v1.IngressHeader {
@@ -430,11 +437,18 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 	}
 	// An older Sentinel ignores the options and would serve the route without
 	// its basic auth or IP allow list. It also ignores the previous TLS key and
-	// would stop serving every certificate that only that key opens.
+	// would stop serving every certificate that only that key opens, and it
+	// ignores a sticky session and serves round robin.
 	var needed []string
 	for _, route := range request.Routes {
 		if route.hasOptions() {
 			needed = append(needed, protocol.CapabilityIngressRouteOptions)
+			break
+		}
+	}
+	for _, route := range request.Routes {
+		if route.hasStickySession() {
+			needed = append(needed, protocol.CapabilityIngressStickySessions)
 			break
 		}
 	}
@@ -458,23 +472,26 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 	}
 	for _, route := range request.Routes {
 		payload.Routes = append(payload.Routes, &v1.IngressRoute{
-			Host:                  route.Host,
-			WorkloadId:            route.WorkloadID,
-			Namespace:             route.Namespace,
-			Port:                  route.Port,
-			Path:                  route.Path,
-			RedirectHost:          route.RedirectHost,
-			HttpOnly:              route.HTTPOnly,
-			AllowHttp:             route.AllowHTTP,
-			TemporaryRedirect:     route.TemporaryRedirect,
-			Noindex:               route.Noindex,
-			StripPath:             route.StripPath,
-			BasicAuthUsername:     route.BasicAuthUsername,
-			BasicAuthPasswordHash: route.BasicAuthPasswordHash,
-			AllowedIps:            route.AllowedIPs,
-			RequestHeaders:        ingressHeaders(route.RequestHeaders),
-			ResponseHeaders:       ingressHeaders(route.ResponseHeaders),
-			Compress:              route.Compress,
+			Host:                       route.Host,
+			WorkloadId:                 route.WorkloadID,
+			Namespace:                  route.Namespace,
+			Port:                       route.Port,
+			Path:                       route.Path,
+			RedirectHost:               route.RedirectHost,
+			HttpOnly:                   route.HTTPOnly,
+			AllowHttp:                  route.AllowHTTP,
+			TemporaryRedirect:          route.TemporaryRedirect,
+			Noindex:                    route.Noindex,
+			StripPath:                  route.StripPath,
+			BasicAuthUsername:          route.BasicAuthUsername,
+			BasicAuthPasswordHash:      route.BasicAuthPasswordHash,
+			AllowedIps:                 route.AllowedIPs,
+			RequestHeaders:             ingressHeaders(route.RequestHeaders),
+			ResponseHeaders:            ingressHeaders(route.ResponseHeaders),
+			Compress:                   route.Compress,
+			StickySessionCookieName:    route.StickyCookieName,
+			StickySessionMaxAgeSeconds: route.StickyMaxAgeSeconds,
+			StickySessionSecret:        route.StickySecret,
 		})
 	}
 	for _, name := range request.Names {

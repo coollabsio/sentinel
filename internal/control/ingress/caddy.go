@@ -205,7 +205,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 					"handler":   "reverse_proxy",
 					"upstreams": dials,
 					"load_balancing": obj{
-						"selection_policy": obj{"policy": "round_robin"},
+						"selection_policy": options.selectionPolicy(),
 						"try_duration":     "5s",
 						"try_interval":     "250ms",
 					},

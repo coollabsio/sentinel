@@ -291,6 +291,19 @@ func TestRouteOptionsAreValidatedAndRefusedOnRedirects(t *testing.T) {
 	if err := validateRoutes(request(1, redirect)); err == nil || err.Error() != "An ingress redirect route cannot have proxy options." {
 		t.Fatalf("redirect: %v", err)
 	}
+	stickyRedirect := &controlv1.IngressRoute{
+		Host: "www.a.example.com", RedirectHost: "a.example.com",
+		StickySessionCookieName: "lb", StickySessionSecret: "0123456789abcdef",
+	}
+	if err := validateRoutes(request(1, stickyRedirect)); err == nil || err.Error() != "An ingress redirect route cannot have proxy options." {
+		t.Fatalf("sticky redirect: %v", err)
+	}
+	badSticky := route("a.example.com", "web", 3000)
+	badSticky.StickySessionCookieName = "Bad Name"
+	badSticky.StickySessionSecret = "0123456789abcdef"
+	if validateRoutes(request(1, badSticky)) == nil {
+		t.Fatal("an invalid sticky session cookie name must fail")
+	}
 }
 
 func handlerNames(t *testing.T, handle any) []string {

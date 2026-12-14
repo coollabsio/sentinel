@@ -146,3 +146,66 @@ func TestRendersFixedHandlersInOrder(t *testing.T) {
 		t.Fatal("no options, no handlers")
 	}
 }
+
+const testStickySecret = "0123456789abcdef0123456789abcdef"
+
+func TestStickySessionRoundTripsTheStoredForm(t *testing.T) {
+	options := routeOptions{stickyCookieName: "coolify_sticky", stickyMaxAgeSeconds: 3600, stickySecret: testStickySecret}
+	if err := options.validate(); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"sticky_session_cookie_name":"coolify_sticky","sticky_session_max_age_seconds":3600,"sticky_session_secret":"` + testStickySecret + `"}`
+	if options.stored() != want {
+		t.Fatalf("stored %s", options.stored())
+	}
+	parsed, err := parseStoredOptions(want)
+	if err != nil || !parsed.equal(options) {
+		t.Fatalf("%+v %v", parsed, err)
+	}
+	withoutAge := routeOptions{stickyCookieName: "lb", stickySecret: testStickySecret}
+	if parsed, err := parseStoredOptions(withoutAge.stored()); err != nil || !parsed.equal(withoutAge) {
+		t.Fatalf("%s: %+v %v", withoutAge.stored(), parsed, err)
+	}
+	for _, value := range []string{
+		`{"sticky_session_cookie_name":"lb"}`,
+		`{"sticky_session_cookie_name":"lb","sticky_session_max_age_seconds":-1,"sticky_session_secret":"` + testStickySecret + `"}`,
+		`{"sticky_session_cookie_name":"lb","sticky_session_max_age_seconds":1.5,"sticky_session_secret":"` + testStickySecret + `"}`,
+		`{"sticky_session_cookie_name":"lb","sticky_session_max_age_seconds":"60","sticky_session_secret":"` + testStickySecret + `"}`,
+		`{"sticky_session_cookie_name":"lb","sticky_session_max_age_seconds":null,"sticky_session_secret":"` + testStickySecret + `"}`,
+	} {
+		if _, err := parseStoredOptions(value); err == nil {
+			t.Errorf("%s must fail", value)
+		}
+	}
+}
+
+func TestRejectsInvalidStickySessions(t *testing.T) {
+	for _, c := range []routeOptions{
+		{stickyCookieName: "lb"},
+		{stickyCookieName: "lb", stickySecret: "short"},
+		{stickyCookieName: "lb", stickySecret: strings.Repeat("a", 129)},
+		{stickyCookieName: "lb", stickySecret: testStickySecret + "\t"},
+		{stickyCookieName: "Lb", stickySecret: testStickySecret},
+		{stickyCookieName: "1lb", stickySecret: testStickySecret},
+		{stickyCookieName: "-lb", stickySecret: testStickySecret},
+		{stickyCookieName: "l b", stickySecret: testStickySecret},
+		{stickyCookieName: "l.b", stickySecret: testStickySecret},
+		{stickyCookieName: strings.Repeat("a", 65), stickySecret: testStickySecret},
+		{stickyCookieName: "lb", stickyMaxAgeSeconds: 31536001, stickySecret: testStickySecret},
+		{stickySecret: testStickySecret},
+		{stickyMaxAgeSeconds: 60},
+	} {
+		if c.validate() == nil {
+			t.Errorf("%+v must fail", c)
+		}
+	}
+	for _, c := range []routeOptions{
+		{stickyCookieName: "a", stickySecret: strings.Repeat("a", 16)},
+		{stickyCookieName: strings.Repeat("a", 64), stickyMaxAgeSeconds: 31536000, stickySecret: strings.Repeat("~", 128)},
+		{stickyCookieName: "coolify_sticky-1", stickySecret: "a b!{}" + testStickySecret},
+	} {
+		if err := c.validate(); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+}

@@ -108,3 +108,29 @@ func TestIngressReconcileRouteSendsRouteOptionsOnlyToASentinelWithTheCapability(
 	assertStrings(t, route.AllowedIps, "203.0.113.0/24")
 	assertProtoSlice(t, route.ResponseHeaders, []*v1.IngressHeader{{Name: "X-Frame-Options", Value: "DENY"}})
 }
+
+func TestIngressReconcileRouteSendsStickySessionsOnlyToASentinelWithTheCapability(t *testing.T) {
+	api := newTestAPI(t)
+	api.connect("server-old", "connection-1", protocol.CapabilityIngressReconcile, protocol.CapabilityIngressRouteOptions)
+	outbound := api.connect("server-1", "connection-2", protocol.CapabilityIngressReconcile, protocol.CapabilityIngressStickySessions)
+	body := func(serverID string) object {
+		route := object{
+			"host": "app.example.com", "workload_id": "web", "namespace": "default", "port": 3000,
+			"sticky_session_cookie_name": "coolify_sticky", "sticky_session_max_age_seconds": 3600,
+			"sticky_session_secret": "0123456789abcdef0123456789abcdef",
+		}
+		return object{
+			"server_id": serverID, "command_id": "ingress-9", "enabled": true,
+			"caddy_version": "v2.11.7", "revision": 9, "routes": []object{route},
+		}
+	}
+	// An older Sentinel would serve round robin.
+	api.assertStatuses(ingressPath, []statusCase{{internalSecret, body("server-old"), http.StatusConflict}})
+
+	responses := api.postAsync(ingressPath, body("server-1"))
+	route := receiveCommand(t, outbound, responses).GetIngressReconcile().GetRoutes()[0]
+	if route.StickySessionCookieName != "coolify_sticky" || route.StickySessionMaxAgeSeconds != 3600 ||
+		route.StickySessionSecret != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("unexpected route %v", route)
+	}
+}

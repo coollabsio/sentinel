@@ -19,7 +19,7 @@ var redactedFields = map[protoreflect.FullName][]protoreflect.Name{
 	"coolify.sentinel.control.v1.WorkloadEnvironmentVariable": {"value"},
 	"coolify.sentinel.control.v1.WorkloadSecret":              {"value"},
 	"coolify.sentinel.control.v1.WorkloadFile":                {"content"},
-	"coolify.sentinel.control.v1.IngressRoute":                {"basic_auth_password_hash"},
+	"coolify.sentinel.control.v1.IngressRoute":                {"basic_auth_password_hash", "sticky_session_secret"},
 	"coolify.sentinel.control.v1.IngressHeader":               {"value"},
 	"coolify.sentinel.control.v1.ImageServeRequest":           {"secret"},
 	"coolify.sentinel.control.v1.ImageFetchRequest":           {"secret"},

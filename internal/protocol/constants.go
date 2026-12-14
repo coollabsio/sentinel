@@ -41,6 +41,12 @@ const (
 	// Coolify). Not a command: an older Sentinel ignores the fields and would
 	// serve the route without its protection.
 	CapabilityIngressRouteOptions = "ingress.route_options.v1"
+	// `ingress.reconcile.v1` accepts the route fields
+	// sticky_session_cookie_name, sticky_session_max_age_seconds, and
+	// sticky_session_secret: Caddy keeps a visitor on one upstream with a
+	// cookie (decision 0051 of Coolify). Not a command: an older Sentinel
+	// ignores the fields and serves round robin.
+	CapabilityIngressStickySessions = "ingress.sticky_sessions.v1"
 	// `network.firewall.reconcile.v1` accepts `published_ports`, translated in
 	// `table ip coolify_cluster_nat` (decision 0016). Not a command.
 	CapabilityFirewallPublishedPorts = "network.firewall.published_ports.v1"
@@ -280,7 +286,7 @@ var ExecCapabilities = [2]string{
 	CapabilityWorkloadTerminal,
 }
 
-var NetworkCapabilities = [17]string{
+var NetworkCapabilities = [18]string{
 	CapabilityClusterLeave,
 	CapabilityWireguardKeyEnsure,
 	CapabilityWireguardInspect,
@@ -294,6 +300,7 @@ var NetworkCapabilities = [17]string{
 	CapabilityIngressTLSRotation,
 	CapabilityIngressRoutesV2,
 	CapabilityIngressRouteOptions,
+	CapabilityIngressStickySessions,
 	CapabilityFirewallPublishedPorts,
 	CapabilityFirewallIngressProcess,
 	CapabilityFirewallOutbound,

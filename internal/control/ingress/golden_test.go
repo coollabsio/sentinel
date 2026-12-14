@@ -45,12 +45,19 @@ func richRoutes() []storedRoute {
 	open.AllowHttp = true
 	temp := r("temp.example.com", "", "web", 3000)
 	temp.TemporaryRedirect = true
+	sticky := r("sticky.example.com", "", "web", 3000)
+	sticky.StickySessionCookieName = "coolify_sticky"
+	sticky.StickySessionSecret = "0123456789abcdef0123456789abcdef"
+	stickyAge := r("sticky-age.example.com", "", "web", 3000)
+	stickyAge.StickySessionCookieName = "lb-web"
+	stickyAge.StickySessionMaxAgeSeconds = 3600
+	stickyAge.StickySessionSecret = "fedcba9876543210fedcba9876543210"
 	var routes []storedRoute
 	for _, route := range []*controlv1.IngressRoute{
 		protected, strip, r("a.example.com", "/api/v2", "api", 4001), r("secure.example.com", "", "web", 3000), open, temp,
 		{Host: "www.example.com", RedirectHost: "secure.example.com"},
 		{Host: "old.example.com", RedirectHost: "plain.example.com", TemporaryRedirect: true},
-		r("plain.example.com", "", "missing", 80),
+		r("plain.example.com", "", "missing", 80), sticky, stickyAge,
 	} {
 		routes = append(routes, storedRouteOf(route))
 	}

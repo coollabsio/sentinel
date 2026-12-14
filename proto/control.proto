@@ -744,6 +744,23 @@ message IngressRoute {
   repeated IngressHeader response_headers = 16;
   // Compresses responses with zstd or gzip.
   bool compress = 17;
+  // Sticky sessions need `ingress.sticky_sessions.v1` and are empty on a
+  // redirect route. Sentinel stores them with the proxy options. With a
+  // cookie name, Caddy keeps a visitor on one upstream: the cookie holds an
+  // HMAC-SHA256 of the upstream address with `sticky_session_secret`, and a
+  // request without a valid cookie gets an upstream by round robin. Coolify
+  // sends the same secret to every Node, so the cookie works on every ingress
+  // Node. Caddy marks the cookie `Secure` on HTTPS requests.
+  //
+  // Empty turns sticky sessions off. Otherwise 1 to 64 characters: lowercase
+  // ASCII letters, digits, `-` and `_`, starting with a letter.
+  string sticky_session_cookie_name = 18;
+  // The `Max-Age` of the cookie, at most 31536000 (one year). 0: the cookie
+  // lasts until the browser closes.
+  uint32 sticky_session_max_age_seconds = 19;
+  // The HMAC secret of the cookie value: 16 to 128 printable ASCII
+  // characters. Set exactly when the cookie name is set.
+  string sticky_session_secret = 20;
 }
 
 // A header that the ingress sets. The name is an HTTP token of at most 64

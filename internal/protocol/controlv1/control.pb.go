@@ -6620,9 +6620,26 @@ type IngressRoute struct {
 	RequestHeaders  []*IngressHeader `protobuf:"bytes,15,rep,name=request_headers,json=requestHeaders,proto3" json:"request_headers,omitempty"`
 	ResponseHeaders []*IngressHeader `protobuf:"bytes,16,rep,name=response_headers,json=responseHeaders,proto3" json:"response_headers,omitempty"`
 	// Compresses responses with zstd or gzip.
-	Compress      bool `protobuf:"varint,17,opt,name=compress,proto3" json:"compress,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Compress bool `protobuf:"varint,17,opt,name=compress,proto3" json:"compress,omitempty"`
+	// Sticky sessions need `ingress.sticky_sessions.v1` and are empty on a
+	// redirect route. Sentinel stores them with the proxy options. With a
+	// cookie name, Caddy keeps a visitor on one upstream: the cookie holds an
+	// HMAC-SHA256 of the upstream address with `sticky_session_secret`, and a
+	// request without a valid cookie gets an upstream by round robin. Coolify
+	// sends the same secret to every Node, so the cookie works on every ingress
+	// Node. Caddy marks the cookie `Secure` on HTTPS requests.
+	//
+	// Empty turns sticky sessions off. Otherwise 1 to 64 characters: lowercase
+	// ASCII letters, digits, `-` and `_`, starting with a letter.
+	StickySessionCookieName string `protobuf:"bytes,18,opt,name=sticky_session_cookie_name,json=stickySessionCookieName,proto3" json:"sticky_session_cookie_name,omitempty"`
+	// The `Max-Age` of the cookie, at most 31536000 (one year). 0: the cookie
+	// lasts until the browser closes.
+	StickySessionMaxAgeSeconds uint32 `protobuf:"varint,19,opt,name=sticky_session_max_age_seconds,json=stickySessionMaxAgeSeconds,proto3" json:"sticky_session_max_age_seconds,omitempty"`
+	// The HMAC secret of the cookie value: 16 to 128 printable ASCII
+	// characters. Set exactly when the cookie name is set.
+	StickySessionSecret string `protobuf:"bytes,20,opt,name=sticky_session_secret,json=stickySessionSecret,proto3" json:"sticky_session_secret,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *IngressRoute) Reset() {
@@ -6772,6 +6789,27 @@ func (x *IngressRoute) GetCompress() bool {
 		return x.Compress
 	}
 	return false
+}
+
+func (x *IngressRoute) GetStickySessionCookieName() string {
+	if x != nil {
+		return x.StickySessionCookieName
+	}
+	return ""
+}
+
+func (x *IngressRoute) GetStickySessionMaxAgeSeconds() uint32 {
+	if x != nil {
+		return x.StickySessionMaxAgeSeconds
+	}
+	return 0
+}
+
+func (x *IngressRoute) GetStickySessionSecret() string {
+	if x != nil {
+		return x.StickySessionSecret
+	}
+	return ""
 }
 
 // A header that the ingress sets. The name is an HTTP token of at most 64
@@ -11322,7 +11360,7 @@ const file_control_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vworkload_id\x18\x02 \x01(\tR\n" +
 	"workloadId\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"\xa4\x05\n" +
+	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"\xd9\x06\n" +
 	"\fIngressRoute\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x1f\n" +
 	"\vworkload_id\x18\x02 \x01(\tR\n" +
@@ -11345,7 +11383,10 @@ const file_control_proto_rawDesc = "" +
 	"allowedIps\x12S\n" +
 	"\x0frequest_headers\x18\x0f \x03(\v2*.coolify.sentinel.control.v1.IngressHeaderR\x0erequestHeaders\x12U\n" +
 	"\x10response_headers\x18\x10 \x03(\v2*.coolify.sentinel.control.v1.IngressHeaderR\x0fresponseHeaders\x12\x1a\n" +
-	"\bcompress\x18\x11 \x01(\bR\bcompress\"9\n" +
+	"\bcompress\x18\x11 \x01(\bR\bcompress\x12;\n" +
+	"\x1asticky_session_cookie_name\x18\x12 \x01(\tR\x17stickySessionCookieName\x12B\n" +
+	"\x1esticky_session_max_age_seconds\x18\x13 \x01(\rR\x1astickySessionMaxAgeSeconds\x122\n" +
+	"\x15sticky_session_secret\x18\x14 \x01(\tR\x13stickySessionSecret\"9\n" +
 	"\rIngressHeader\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\xec\x01\n" +
