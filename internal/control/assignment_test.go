@@ -206,7 +206,7 @@ func TestSendsAssignmentRequestWithExistingIdentityAndProtocolContract(t *testin
 		capabilities = append(capabilities, c.(string))
 	}
 	want := strings.Fields(`system.ping.v1 system.info.v1 container.list.v1 workload.deploy.v1 workload.resources.v1
-		workload.lifecycle.v1 workload.healthcheck.v1 workload.secrets.v1 workload.secrets.owner.v1 workload.rolling_deploy.v1
+		workload.lifecycle.v1 workload.healthcheck.v1 workload.secrets.v1 workload.secrets.owner.v1 workload.rolling_deploy.v1 workload.instances.v1
 		logs.read.v1 container.logs.v1 trust.bundle.update.v1 workload.reconcile.v1 network.cluster.leave.v1
 		network.wireguard.key.ensure.v1 network.wireguard.inspect.v1 network.wireguard.reconcile.v1 network.firewall.inspect.v1
 		network.firewall.reconcile.v1 discovery.corrosion.inspect.v1 discovery.corrosion.reconcile.v1 ingress.reconcile.v1

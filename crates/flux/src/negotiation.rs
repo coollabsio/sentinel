@@ -1,5 +1,4 @@
 use sentinel_protocol::CAPABILITY_WORKLOAD_RECONCILE;
-use sentinel_protocol::CAPABILITY_WORKLOAD_ROLLING_DEPLOY;
 use sentinel_protocol::control::v1::Hello;
 use sentinel_protocol::{
     BUILD_CAPABILITIES, CAPABILITY_CONTAINER_LIST, CAPABILITY_CONTAINER_LOGS, CAPABILITY_LOGS_READ,
@@ -9,6 +8,7 @@ use sentinel_protocol::{
     NETWORK_CAPABILITIES, PROTOCOL_MAX, PROTOCOL_MIN, VOLUME_CAPABILITIES, intersect_capabilities,
     select_protocol,
 };
+use sentinel_protocol::{CAPABILITY_WORKLOAD_INSTANCES, CAPABILITY_WORKLOAD_ROLLING_DEPLOY};
 
 use sentinel_protocol::EXEC_CAPABILITIES;
 
@@ -61,6 +61,7 @@ pub fn negotiate(claims: &CredentialClaims, hello: &Hello) -> Result<Negotiated,
         CAPABILITY_WORKLOAD_SECRETS,
         CAPABILITY_WORKLOAD_SECRETS_OWNER,
         CAPABILITY_WORKLOAD_ROLLING_DEPLOY,
+        CAPABILITY_WORKLOAD_INSTANCES,
         CAPABILITY_LOGS_READ,
         CAPABILITY_CONTAINER_LOGS,
         CAPABILITY_TRUST_BUNDLE_UPDATE,

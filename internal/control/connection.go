@@ -158,6 +158,7 @@ func HelloCapabilities() []string {
 		protocol.CapabilityWorkloadSecrets,
 		protocol.CapabilityWorkloadSecretsOwner,
 		protocol.CapabilityWorkloadRollingDeploy,
+		protocol.CapabilityWorkloadInstances,
 		protocol.CapabilityLogsRead,
 		protocol.CapabilityContainerLogs,
 		protocol.CapabilityTrustBundleUpdate,

@@ -4,7 +4,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use config::ControlTlsConfig;
 use reqwest::StatusCode;
-use sentinel_protocol::CAPABILITY_WORKLOAD_ROLLING_DEPLOY;
 use sentinel_protocol::DATABASE_CAPABILITIES;
 use sentinel_protocol::STACK_CAPABILITIES;
 use sentinel_protocol::{
@@ -15,6 +14,7 @@ use sentinel_protocol::{
     EXEC_CAPABILITIES, NETWORK_CAPABILITIES, PROTOCOL_MAX, PROTOCOL_MIN, VOLUME_CAPABILITIES,
     select_protocol,
 };
+use sentinel_protocol::{CAPABILITY_WORKLOAD_INSTANCES, CAPABILITY_WORKLOAD_ROLLING_DEPLOY};
 use serde::{Deserialize, Serialize};
 use store::CommandJournal;
 use time::OffsetDateTime;
@@ -255,6 +255,7 @@ impl AssignmentClient {
                 CAPABILITY_WORKLOAD_SECRETS,
                 CAPABILITY_WORKLOAD_SECRETS_OWNER,
                 CAPABILITY_WORKLOAD_ROLLING_DEPLOY,
+                CAPABILITY_WORKLOAD_INSTANCES,
                 CAPABILITY_LOGS_READ,
                 CAPABILITY_CONTAINER_LOGS,
                 CAPABILITY_TRUST_BUNDLE_UPDATE,

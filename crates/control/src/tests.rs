@@ -645,6 +645,7 @@ async fn sends_assignment_request_with_existing_identity_and_protocol_contract()
             "workload.secrets.v1",
             "workload.secrets.owner.v1",
             "workload.rolling_deploy.v1",
+            "workload.instances.v1",
             "logs.read.v1",
             "container.logs.v1",
             "trust.bundle.update.v1",

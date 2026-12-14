@@ -39,6 +39,7 @@ var supportedCapabilities = slices.Concat(
 		protocol.CapabilityWorkloadSecrets,
 		protocol.CapabilityWorkloadSecretsOwner,
 		protocol.CapabilityWorkloadRollingDeploy,
+		protocol.CapabilityWorkloadInstances,
 		protocol.CapabilityLogsRead,
 		protocol.CapabilityContainerLogs,
 		protocol.CapabilityTrustBundleUpdate,

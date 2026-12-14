@@ -118,6 +118,53 @@ func TestRowsIncludeTheNodeAndOnlyPublishedWorkloadsWithAnIp(t *testing.T) {
 	}
 }
 
+func TestRowsPublishAnInstanceUnderItsReplicaOfLabel(t *testing.T) {
+	instance := func(workload, replicaOf string) map[string]string {
+		labels := managed(workload)
+		labels["coolify.replica-of"] = replicaOf
+		return labels
+	}
+	containers := []*controlv1.ContainerObservation{
+		observation("first", "running", managed("web")),
+		observation("second", "running", instance("web-2", "web")),
+		observation("invalid", "running", instance("api-2", "bad.name")),
+		observation("empty", "running", instance("db", "")),
+	}
+	observed := map[string]inspectedContainer{
+		"first":   inspectedAs("100.64.0.7", ""),
+		"second":  inspectedAs("100.64.0.8", ""),
+		"invalid": inspectedAs("100.64.0.9", ""),
+		"empty":   inspectedAs("100.64.0.10", ""),
+	}
+	var published [][2]string
+	for _, row := range endpointRows(testIdentity(), containers, observed, 1_700_000_000) {
+		if row.namespace == "default" {
+			published = append(published, [2]string{row.workloadID, row.containerIP})
+		}
+	}
+	want := [][2]string{{"db", "100.64.0.10"}, {"web", "100.64.0.7"}, {"web", "100.64.0.8"}}
+	if !reflect.DeepEqual(published, want) {
+		t.Fatalf("published = %v", published)
+	}
+}
+
+func TestTheDrainUsesTheReplicaOfLabelOfTheContainer(t *testing.T) {
+	for output, want := range map[string]string{
+		"web-2\nweb\n":      "web",
+		"web\n\n":           "web",
+		"web\n":             "web",
+		"api-2\nbad.name\n": "",
+		"bad.name\nweb\n":   "",
+		"\nweb\n":           "",
+		"":                  "",
+	} {
+		got, ok := inspectedEndpointWorkloadID(output)
+		if got != want || ok != (want != "") {
+			t.Errorf("inspectedEndpointWorkloadID(%q) = %q, %v; want %q", output, got, ok, want)
+		}
+	}
+}
+
 func TestADrainingContainerIsPublishedAsRemovingUntilTheDrainEnds(t *testing.T) {
 	u := newUnit(control.NewNode("/nonexistent-root", "podman", "dev", nil))
 	containers := []*controlv1.ContainerObservation{

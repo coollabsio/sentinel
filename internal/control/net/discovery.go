@@ -28,9 +28,13 @@ const (
 	maxEndpoints            = 10_000
 	managedLabel            = "coolify.managed"
 	workloadLabel           = "coolify.workload"
-	workloadNamespace       = "default"
-	nodeNamespace           = "nodes"
-	workloadNetworkPrefix   = "coolify-"
+	// replicaOfLabel is the workload whose endpoint a container of instance
+	// n > 1 serves; its coolify.workload is the set ID <uuid>-<n> (decision
+	// 0042).
+	replicaOfLabel        = "coolify.replica-of"
+	workloadNamespace     = "default"
+	nodeNamespace         = "nodes"
+	workloadNetworkPrefix = "coolify-"
 	// drainDuration is how long a drained endpoint stays out of service
 	// before its container stops, when another endpoint can take its
 	// traffic: Corrosion replicates the change within about a second, every
@@ -98,12 +102,16 @@ func (u *unit) drainedWait(name string) (time.Duration, error) {
 		return 0, err
 	}
 	inspected, err := host.OutputWithTimeout(exec.Command("podman", "container", "inspect", "--format",
-		`{{ index .Config.Labels "`+workloadLabel+`" }}`, name), host.PodmanQueryTimeout)
+		`{{ index .Config.Labels "`+workloadLabel+`" }}`+"\n"+`{{ index .Config.Labels "`+replicaOfLabel+`" }}`, name),
+		host.PodmanQueryTimeout)
 	if err != nil {
 		return 0, errors.New("Podman is unavailable or did not answer.")
 	}
-	workloadID := host.TrimmedLossy(inspected.Stdout)
-	if !inspected.Success || !host.ValidDiscoveryLabel(workloadID) {
+	if !inspected.Success {
+		return 0, nil
+	}
+	workloadID, ok := inspectedEndpointWorkloadID(host.Lossy(inspected.Stdout))
+	if !ok {
 		return 0, nil
 	}
 	outcome, err := u.publishOnce()
@@ -193,11 +201,36 @@ func publishedWorkloadID(container *controlv1.ContainerObservation) (string, boo
 	if container.GetLabels()[managedLabel] != "true" {
 		return "", false
 	}
-	id, ok := container.GetLabels()[workloadLabel]
-	if !ok || !host.ValidDiscoveryLabel(id) {
+	return endpointWorkloadID(container.GetLabels()[workloadLabel], container.GetLabels()[replicaOfLabel])
+}
+
+// inspectedEndpointWorkloadID is the endpoint workload ID from the drain's
+// podman inspect output: the coolify.workload line, then the
+// coolify.replica-of line. Podman prints an absent label as an empty line.
+func inspectedEndpointWorkloadID(output string) (string, bool) {
+	lines := strings.Split(output, "\n")
+	for len(lines) < 2 {
+		lines = append(lines, "")
+	}
+	return endpointWorkloadID(strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1]))
+}
+
+// endpointWorkloadID is the workload ID that a container's endpoint serves:
+// coolify.replica-of when the container has a non-empty one, else
+// coolify.workload. Both must be valid discovery labels. An empty
+// coolify.replica-of counts as absent, as podman inspect prints an absent
+// label as empty.
+func endpointWorkloadID(workload, replicaOf string) (string, bool) {
+	if !host.ValidDiscoveryLabel(workload) {
 		return "", false
 	}
-	return id, true
+	if replicaOf == "" {
+		return workload, true
+	}
+	if !host.ValidDiscoveryLabel(replicaOf) {
+		return "", false
+	}
+	return replicaOf, true
 }
 
 // parsePodmanInspect parses `podman inspect --format json` into the workload

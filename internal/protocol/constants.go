@@ -169,6 +169,12 @@ const (
 	// so Coolify can start a second container of a workload and then remove the
 	// old one without failed requests (decision 0022). Not a command.
 	CapabilityWorkloadRollingDeploy = "workload.rolling_deploy.v1"
+	// Sentinel publishes the endpoint of a container with the label
+	// `coolify.replica-of` under that workload ID instead of `coolify.workload`,
+	// also for the drain, so more than one instance of a workload on one Node
+	// (set ID `<uuid>-<n>`) serves as the same workload (decision 0042). Not a
+	// command.
+	CapabilityWorkloadInstances = "workload.instances.v1"
 	// `workload.deploy.v1` accepts `dns_search`, passed as `--dns-search`
 	// (decision 0023). Not a command.
 	CapabilityWorkloadDNSSearch = "workload.dns_search.v1"

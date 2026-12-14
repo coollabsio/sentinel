@@ -31,6 +31,9 @@ pub(crate) const ENDPOINT_TTL_SECONDS: i64 = 120;
 const MAX_ENDPOINTS: usize = 10_000;
 const MANAGED_LABEL: &str = "coolify.managed";
 const WORKLOAD_LABEL: &str = "coolify.workload";
+/// The workload whose endpoint a container of instance n > 1 serves; its
+/// `coolify.workload` is the set ID `<uuid>-<n>` (decision 0042).
+const REPLICA_OF_LABEL: &str = "coolify.replica-of";
 const WORKLOAD_NAMESPACE: &str = "default";
 const NODE_NAMESPACE: &str = "nodes";
 const WORKLOAD_NETWORK_PREFIX: &str = "coolify-";
@@ -140,16 +143,23 @@ fn drained_wait(root: &Path, name: &str) -> Result<Duration, String> {
             "container",
             "inspect",
             "--format",
-            &format!("{{{{ index .Config.Labels \"{WORKLOAD_LABEL}\" }}}}"),
+            &format!(
+                "{{{{ index .Config.Labels \"{WORKLOAD_LABEL}\" }}}}\n{{{{ index .Config.Labels \"{REPLICA_OF_LABEL}\" }}}}"
+            ),
             name,
         ]),
         PODMAN_QUERY_TIMEOUT,
     )
     .map_err(|_| "Podman is unavailable or did not answer.".to_string())?;
-    let workload_id = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output.status.success() || !valid_discovery_label(&workload_id) {
+    if !output.status.success() {
         return Ok(Duration::ZERO);
     }
+    let Some(workload_id) =
+        inspected_endpoint_workload_id(&String::from_utf8_lossy(&output.stdout))
+            .map(str::to_string)
+    else {
+        return Ok(Duration::ZERO);
+    };
     if !matches!(publish_once(root)?, PublishOutcome::Published { .. }) {
         return Ok(Duration::ZERO);
     }
@@ -269,11 +279,33 @@ fn published_workload_id(container: &ContainerObservation) -> Option<&str> {
     if container.labels.get(MANAGED_LABEL).map(String::as_str) != Some("true") {
         return None;
     }
-    container
-        .labels
-        .get(WORKLOAD_LABEL)
-        .map(String::as_str)
-        .filter(|name| valid_discovery_label(name))
+    endpoint_workload_id(
+        container.labels.get(WORKLOAD_LABEL).map(String::as_str),
+        container.labels.get(REPLICA_OF_LABEL).map(String::as_str),
+    )
+}
+
+/// The endpoint workload ID from the drain's `podman inspect` output: the
+/// `coolify.workload` line, then the `coolify.replica-of` line. Podman prints
+/// an absent label as an empty line.
+fn inspected_endpoint_workload_id(output: &str) -> Option<&str> {
+    let mut lines = output.lines().map(str::trim);
+    endpoint_workload_id(lines.next(), lines.next())
+}
+
+/// The workload ID that a container's endpoint serves: `coolify.replica-of`
+/// when the container has a non-empty one, else `coolify.workload`. Both must
+/// be valid discovery labels. An empty `coolify.replica-of` counts as absent,
+/// as `podman inspect` prints an absent label as empty.
+fn endpoint_workload_id<'a>(
+    workload: Option<&'a str>,
+    replica_of: Option<&'a str>,
+) -> Option<&'a str> {
+    let workload = workload.filter(|id| valid_discovery_label(id))?;
+    match replica_of.filter(|id| !id.is_empty()) {
+        Some(id) => Some(id).filter(|id| valid_discovery_label(id)),
+        None => Some(workload),
+    }
 }
 
 /// Parses `podman inspect --format json` output into the workload IPv4 and
@@ -789,6 +821,58 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn rows_publish_an_instance_under_its_replica_of_label() {
+        let instance = |workload: &str, replica_of: &str| {
+            let mut labels = managed(workload);
+            labels.push(("coolify.replica-of", replica_of.into()));
+            labels
+        };
+        let first = managed("web");
+        let second = instance("web-2", "web");
+        let invalid = instance("api-2", "bad.name");
+        let empty = instance("db", "");
+        let containers = vec![
+            container("first", "running", &labels(&first)),
+            container("second", "running", &labels(&second)),
+            container("invalid", "running", &labels(&invalid)),
+            container("empty", "running", &labels(&empty)),
+        ];
+        let observed = HashMap::from([
+            ("first".to_string(), inspected(Some("100.64.0.7"), None)),
+            ("second".to_string(), inspected(Some("100.64.0.8"), None)),
+            ("invalid".to_string(), inspected(Some("100.64.0.9"), None)),
+            ("empty".to_string(), inspected(Some("100.64.0.10"), None)),
+        ]);
+
+        let rows = endpoint_rows(&identity(), &containers, &observed, 1_700_000_000);
+
+        let published: Vec<_> = rows
+            .iter()
+            .filter(|row| row.namespace == "default")
+            .map(|row| (row.workload_id.as_str(), row.container_ip.as_str()))
+            .collect();
+        assert_eq!(
+            published,
+            vec![
+                ("db", "100.64.0.10"),
+                ("web", "100.64.0.7"),
+                ("web", "100.64.0.8"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_drain_uses_the_replica_of_label_of_the_container() {
+        assert_eq!(inspected_endpoint_workload_id("web-2\nweb\n"), Some("web"));
+        assert_eq!(inspected_endpoint_workload_id("web\n\n"), Some("web"));
+        assert_eq!(inspected_endpoint_workload_id("web\n"), Some("web"));
+        assert_eq!(inspected_endpoint_workload_id("api-2\nbad.name\n"), None);
+        assert_eq!(inspected_endpoint_workload_id("bad.name\nweb\n"), None);
+        assert_eq!(inspected_endpoint_workload_id("\nweb\n"), None);
+        assert_eq!(inspected_endpoint_workload_id(""), None);
     }
 
     #[test]
