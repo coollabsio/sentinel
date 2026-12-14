@@ -72,7 +72,7 @@ func selfSigned(t *testing.T, name string) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
-func TestPlanOrdersAPendingRowWithACertificateButNotAnIssuedOne(t *testing.T) {
+func TestPlanReplacesAPendingRowWithACertificateButNotAnIssuedOne(t *testing.T) {
 	certificatePEM := selfSigned(t, "a.example.com")
 	state := func(name, status string) certificateState {
 		return certificateState{host: name, certificatePEM: certificatePEM, status: status}
@@ -81,7 +81,7 @@ func TestPlanOrdersAPendingRowWithACertificateButNotAnIssuedOne(t *testing.T) {
 		state("a.example.com", "pending"),
 		state("b.example.com", "issued"),
 	}, host.UnixSeconds())
-	if !reflect.DeepEqual(p.order, []string{"a.example.com"}) {
-		t.Fatalf("order %v", p.order)
+	if !reflect.DeepEqual(p.replace, []string{"a.example.com"}) {
+		t.Fatalf("replace %v", p.replace)
 	}
 }

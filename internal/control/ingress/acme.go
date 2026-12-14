@@ -1,27 +1,27 @@
 package ingress
 
 // The certificate issuer: on the one ingress Node that Coolify marks as the
-// issuer, it orders and renews a certificate for every routed host with ACME
-// HTTP-01, and stores it in Corrosion for every ingress Node to serve.
+// issuer, CertMagic orders and renews a certificate for every routed host
+// with ACME HTTP-01, and stores it in Corrosion for every ingress Node to
+// serve (decision 0049). CertMagic decides when to renew (with ACME renewal
+// information), retries failed orders, and talks to the CA. Its storage is
+// corrosionStorage.
 //
-// One issuer per cluster replaces a distributed lock. Before the CA
-// validates a challenge, the issuer checks that every ingress Node already
-// serves it, so Corrosion replication cannot fail a validation. A host whose
-// DNS does not point to an ingress Node is not ordered, which protects the
-// CA's failed validation limit. Renewals keep running while Coolify is
-// unavailable.
+// These parts stay ours. One issuer per cluster replaces a distributed lock.
+// A host whose DNS does not point to an ingress Node is not given to
+// CertMagic, and an order or renewal of such a host stops before it reaches
+// the CA, which protects the CA's failed validation limit. Before the CA
+// validates a challenge, the storage checks that every ingress Node already
+// serves it, so Corrosion replication cannot fail a validation. A key
+// rotation seals every row again and gives the resealed hosts new
+// certificates. The status of each host is in tls_certificates for Coolify.
+// Renewals keep running while Coolify is unavailable.
 
 import (
-	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -29,13 +29,17 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
-	"golang.org/x/crypto/acme"
+	"github.com/caddyserver/certmagic"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/coollabsio/sentinel/internal/control/corrosion"
 	"github.com/coollabsio/sentinel/internal/control/host"
@@ -44,17 +48,14 @@ import (
 
 const (
 	issuerTick = 60 * time.Second
-	// maxOrdersPerTick keeps a large cluster below the CA's order rate
-	// limits while it ramps up.
+	// maxOrdersPerTick is how many hosts without a certificate the issuer
+	// gives to CertMagic in one tick. It keeps a large cluster below the
+	// CA's order rate limits while it ramps up.
 	maxOrdersPerTick  = 5
-	orderTimeout      = 300 * time.Second
-	pollTimeout       = 120 * time.Second
 	challengeTTL      = 900
 	selfCheckAttempts = 30
 	selfCheckInterval = 2 * time.Second
 	dnsRetrySeconds   = 600
-	minBackoffSeconds = 3_600
-	maxBackoffSeconds = 86_400
 	// orphanGraceSeconds keeps the certificate of a host without a route, so
 	// a domain that comes back soon needs no new order.
 	orphanGraceSeconds = 7 * 86_400
@@ -87,17 +88,6 @@ func parseStates(rows []corrosion.Row) []certificateState {
 	return states
 }
 
-// renewalDue reports whether a certificate must be renewed: in the last
-// third of its lifetime, or unreadable.
-func renewalDue(certificatePEM string, now int64) bool {
-	leaf, ok := leafCertificate(certificatePEM)
-	if !ok {
-		return true
-	}
-	notBefore, notAfter := leaf.NotBefore.Unix(), leaf.NotAfter.Unix()
-	return notAfter-now < (notAfter-notBefore)/3
-}
-
 func notAfter(certificatePEM string) int64 {
 	if leaf, ok := leafCertificate(certificatePEM); ok {
 		return leaf.NotAfter.Unix()
@@ -105,19 +95,18 @@ func notAfter(certificatePEM string) int64 {
 	return 0
 }
 
-// tickPlan is what one tick does: the hosts to order now, and the
+// tickPlan is what one tick does besides giving hosts to CertMagic: the
+// routed hosts whose resealed certificate must be replaced, and the
 // bookkeeping writes for certificates of hosts that lost their route.
 type tickPlan struct {
-	order        []string
+	replace      []string
 	housekeeping []corrosion.Statement
 }
 
-// plan orders a routed host after its next_attempt_at when it has no
-// certificate, its certificate needs renewal, or its row is not issued. A
-// failed renewal keeps its certificate and retries after its backoff, and a
-// row that a key rotation sealed again is pending and gets a new
-// certificate. An orphaned row is set back to issued in the same tick.
-// hosts must be sorted.
+// plan replaces the certificate of a routed host whose row a key rotation
+// set to pending. An orphaned row is set back to issued when its host has a
+// route again, and deleted after orphanGraceSeconds without one. hosts must
+// be sorted.
 func plan(hosts []string, states []certificateState, now int64) tickPlan {
 	byHost := map[string]certificateState{}
 	for _, state := range states {
@@ -128,11 +117,8 @@ func plan(hosts []string, states []certificateState, now int64) tickPlan {
 	for _, name := range hosts {
 		routed[name] = true
 		state, known := byHost[name]
-		due := !known || (state.nextAttemptAt <= now &&
-			(state.certificatePEM == "" || (state.status != "issued" && state.status != "orphaned") ||
-				renewalDue(state.certificatePEM, now)))
-		if due && len(p.order) < maxOrdersPerTick {
-			p.order = append(p.order, name)
+		if known && state.status == "pending" && state.certificatePEM != "" {
+			p.replace = append(p.replace, name)
 		}
 		if known && state.status == "orphaned" {
 			p.housekeeping = append(p.housekeeping, corrosion.Statement{
@@ -164,16 +150,6 @@ func plan(hosts []string, states []certificateState, now int64) tickPlan {
 	return p
 }
 
-// backoff is the next attempt after a failure: it doubles the previous
-// wait, from one hour to one day.
-func backoff(previous *certificateState, now int64) int64 {
-	wait := int64(minBackoffSeconds)
-	if previous != nil && previous.status == "failed" {
-		wait = (previous.nextAttemptAt - previous.updatedAt) * 2
-	}
-	return now + min(max(wait, minBackoffSeconds), maxBackoffSeconds)
-}
-
 // issueError is a failed order. dns marks a host that does not resolve to
 // an ingress Node.
 type issueError struct {
@@ -184,6 +160,15 @@ type issueError struct {
 func (e *issueError) Error() string { return e.message }
 
 func failed(message string) *issueError { return &issueError{message: message} }
+
+// failureRow records a failed order or a DNS mismatch of a host, and keeps
+// its certificate.
+func failureRow(name, status, message string, nextAttemptAt, now int64) corrosion.Statement {
+	return corrosion.Statement{
+		SQL:    "INSERT INTO tls_certificates (host, status, error, next_attempt_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (host) DO UPDATE SET status = excluded.status, error = excluded.error, next_attempt_at = excluded.next_attempt_at, updated_at = excluded.updated_at",
+		Params: []any{name, status, host.TruncateChars(message, maxErrorLength), nextAttemptAt, now},
+	}
+}
 
 func accountContext(directoryURL string) string { return "acme-account:" + directoryURL }
 
@@ -260,36 +245,6 @@ func resealPass(root, owner string, current, previous tlsKey) error {
 	return writeSealedKeyID(root, current)
 }
 
-// acmeHTTPClient trusts the system roots, or only the configured test CA.
-// Like the Rust client, it uses no proxy.
-func acmeHTTPClient(root string, settings issuerSettings) (*http.Client, error) {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	if settings.CustomCA {
-		contents, err := os.ReadFile(filepath.Join(root, acmeCAFile))
-		if err != nil {
-			return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
-		}
-		certificates, err := trust.PEMCertificates(string(contents))
-		if err == nil && len(certificates) == 0 {
-			err = errors.New("no certificates found")
-		}
-		if err != nil {
-			return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
-		}
-		pool := x509.NewCertPool()
-		for _, der := range certificates {
-			certificate, err := x509.ParseCertificate(der)
-			if err != nil {
-				return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
-			}
-			pool.AddCert(certificate)
-		}
-		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
-	}
-	return &http.Client{Transport: transport}, nil
-}
-
 // accountCredentials is the stored ACME account, in the JSON form of
 // instant-acme's AccountCredentials: the account URL, the base64url PKCS#8
 // DER of its P-256 key, and the directory URL.
@@ -328,142 +283,6 @@ func decodeCredentials(plain []byte) (accountCredentials, []byte, error) {
 		return accountCredentials{}, nil, invalid
 	}
 	return accountCredentials{ID: *raw.ID, KeyPKCS8: *raw.KeyPKCS8, Directory: raw.Directory}, der, nil
-}
-
-// restoreAccount is the ACME client of stored credentials.
-func restoreAccount(ctx context.Context, httpClient *http.Client, credentials accountCredentials, der []byte) (*acme.Client, error) {
-	parsed, err := x509.ParsePKCS8PrivateKey(der)
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if err != nil || !ok || key.Curve != elliptic.P256() {
-		return nil, errors.New("invalid key bytes")
-	}
-	if credentials.Directory == nil {
-		return nil, errors.New("missing data: no server URLs found")
-	}
-	client := &acme.Client{Key: key, HTTPClient: httpClient, DirectoryURL: *credentials.Directory, KID: acme.KeyID(credentials.ID)}
-	if _, err := client.Discover(ctx); err != nil {
-		return nil, err
-	}
-	return client, nil
-}
-
-// account is the ACME account for the directory: from Corrosion, or
-// registered once and stored there, so a new issuer keeps the same account.
-// keys holds the current key first, then the previous key during a
-// rotation.
-func account(ctx context.Context, root, owner string, keys []tlsKey, settings issuerSettings) (*acme.Client, error) {
-	directoryURL := settings.DirectoryURL
-	rows, err := corrosion.Query(owner, "SELECT directory_url, credentials_sealed FROM acme_accounts")
-	if err != nil {
-		return nil, err
-	}
-	var stored *string
-	for _, row := range rows {
-		if url, ok := row.Str(0); ok && url == directoryURL {
-			if sealed, ok := row.Str(1); ok {
-				stored = &sealed
-				break
-			}
-		}
-	}
-	sealContext := accountContext(directoryURL)
-	if stored != nil {
-		plain, err := openAny(keys, sealContext, *stored)
-		if err != nil {
-			return nil, err
-		}
-		credentials, der, err := decodeCredentials(plain)
-		if err != nil {
-			return nil, err
-		}
-		httpClient, err := acmeHTTPClient(root, settings)
-		if err != nil {
-			return nil, err
-		}
-		client, err := restoreAccount(ctx, httpClient, credentials, der)
-		if err != nil {
-			return nil, fmt.Errorf("The ACME account could not be restored: %s", acmeErrorText(err))
-		}
-		return client, nil
-	}
-	httpClient, err := acmeHTTPClient(root, settings)
-	if err != nil {
-		return nil, err
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, errors.New("The ACME account could not be registered: cryptographic operation failed")
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return nil, errors.New("The ACME account could not be registered: cryptographic operation failed")
-	}
-	client := &acme.Client{Key: key, HTTPClient: httpClient, DirectoryURL: directoryURL}
-	registered, err := client.Register(ctx, &acme.Account{}, acme.AcceptTOS)
-	if err != nil {
-		return nil, fmt.Errorf("The ACME account could not be registered: %s", acmeErrorText(err))
-	}
-	credentials := accountCredentials{ID: registered.URI, KeyPKCS8: base64.RawURLEncoding.EncodeToString(der), Directory: &directoryURL}
-	sealed, err := seal(keys[0], sealContext, credentials.encode())
-	if err != nil {
-		return nil, err
-	}
-	if err := corrosion.PostTransaction(owner, []corrosion.Statement{{
-		SQL:    "INSERT INTO acme_accounts (directory_url, credentials_sealed, updated_at) VALUES (?, ?, ?) ON CONFLICT (directory_url) DO UPDATE SET credentials_sealed = excluded.credentials_sealed, updated_at = excluded.updated_at",
-		Params: []any{directoryURL, sealed, host.UnixSeconds()},
-	}}); err != nil {
-		return nil, err
-	}
-	slog.Info("registered an ACME account", "directory_url", directoryURL)
-	return client, nil
-}
-
-// acmeErrorText formats an ACME failure the way instant-acme does, so the
-// error a user sees in Coolify keeps its form.
-func acmeErrorText(err error) string {
-	var problem *acme.Error
-	var orderErr *acme.OrderError
-	switch {
-	case errors.As(err, &orderErr):
-		if orderErr.Problem != nil {
-			return problemText(orderErr.Problem)
-		}
-		return "missing data: invalid order state"
-	case errors.As(err, &problem):
-		return problemText(problem)
-	case errors.Is(err, context.DeadlineExceeded):
-		return "timed out waiting for an order update"
-	}
-	return err.Error()
-}
-
-func problemText(problem *acme.Error) string {
-	var b strings.Builder
-	b.WriteString("API error")
-	if problem.Detail != "" {
-		b.WriteString(": " + problem.Detail)
-	}
-	if problem.ProblemType != "" {
-		b.WriteString(" (" + problem.ProblemType + ")")
-	}
-	if count := len(problem.Subproblems); count > 0 {
-		fmt.Fprintf(&b, ": %d subproblems: ", count)
-		for i, sub := range problem.Subproblems {
-			if sub.Identifier != nil {
-				fmt.Fprintf(&b, `for "%s"`, sub.Identifier.Value)
-			}
-			if sub.Detail != "" {
-				b.WriteString(": " + sub.Detail)
-			}
-			if sub.Type != "" {
-				b.WriteString(" (" + sub.Type + ")")
-			}
-			if i != count-1 {
-				b.WriteString(", ")
-			}
-		}
-	}
-	return b.String()
 }
 
 // checkDNS returns the public addresses of ingress Nodes that name resolves
@@ -547,163 +366,238 @@ func servesAnswer(ctx context.Context, client *http.Client, url, keyAuthorizatio
 	return err == nil && response.StatusCode >= 200 && response.StatusCode < 300 && host.Lossy(body) == keyAuthorization
 }
 
-// debugStatus is the Rust Debug name of an ACME status, like "Invalid".
-func debugStatus(status string) string {
-	if status == "" {
-		return status
+// trustedRoots is nil for the system roots, or only the configured test CA.
+func trustedRoots(root string, settings issuerSettings) (*x509.CertPool, error) {
+	if !settings.CustomCA {
+		return nil, nil
 	}
-	return strings.ToUpper(status[:1]) + status[1:]
+	contents, err := os.ReadFile(filepath.Join(root, acmeCAFile))
+	if err != nil {
+		return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
+	}
+	certificates, err := trust.PEMCertificates(string(contents))
+	if err == nil && len(certificates) == 0 {
+		err = errors.New("no certificates found")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
+	}
+	pool := x509.NewCertPool()
+	for _, der := range certificates {
+		certificate, err := x509.ParseCertificate(der)
+		if err != nil {
+			return nil, fmt.Errorf("The ACME CA certificate could not be loaded: %v", err)
+		}
+		pool.AddCert(certificate)
+	}
+	return pool, nil
 }
 
-// issue orders one certificate and returns the certificate chain and the
-// private key PEM.
-func issue(ctx context.Context, client *acme.Client, owner, name string, ingress []netip.Addr) (string, string, error) {
-	targets, err := checkDNS(ctx, name, ingress)
-	if err != nil {
-		return "", "", err
+// renewCheckInterval is how often CertMagic checks for certificates to
+// renew. Tests shorten it.
+var renewCheckInterval = certmagic.DefaultRenewCheckInterval
+
+// managedHost is a host that CertMagic manages.
+type managedHost struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// certIssuer is CertMagic for one set of issuer settings.
+type certIssuer struct {
+	// identity is the settings and the CA file it was built for.
+	identity string
+	storage  *corrosionStorage
+	cache    *certmagic.Cache
+	config   *certmagic.Config
+	managed  map[string]managedHost
+
+	mu sync.Mutex
+	// replacing holds the hosts whose certificate is being replaced.
+	replacing map[string]bool
+}
+
+func issuerIdentity(root string, settings issuerSettings) string {
+	identity := string(settings.encode())
+	if settings.CustomCA {
+		contents, _ := os.ReadFile(filepath.Join(root, acmeCAFile))
+		identity += "\n" + string(contents)
 	}
-	order, err := client.AuthorizeOrder(ctx, acme.DomainIDs(name))
+	return identity
+}
+
+func newCertIssuer(root string, settings issuerSettings) (*certIssuer, error) {
+	roots, err := trustedRoots(root, settings)
 	if err != nil {
-		return "", "", failed(acmeErrorText(err))
+		return nil, err
 	}
-	for _, authorizationURL := range order.AuthzURLs {
-		authorization, err := client.GetAuthorization(ctx, authorizationURL)
-		if err != nil {
-			return "", "", failed(acmeErrorText(err))
+	// Let's Encrypt retries go to its staging CA first, which protects the
+	// rate limits of the production CA.
+	testCA := ""
+	if settings.DirectoryURL == certmagic.LetsEncryptProductionCA {
+		testCA = certmagic.LetsEncryptStagingCA
+	}
+	logger := zap.New(slogCore{})
+	c := &certIssuer{
+		identity:  issuerIdentity(root, settings),
+		storage:   newCorrosionStorage(settings.DirectoryURL, testCA),
+		managed:   map[string]managedHost{},
+		replacing: map[string]bool{},
+	}
+	c.cache = certmagic.NewCache(certmagic.CacheOptions{
+		GetConfigForCert:   func(certmagic.Certificate) (*certmagic.Config, error) { return c.config, nil },
+		RenewCheckInterval: renewCheckInterval,
+		Logger:             logger,
+	})
+	c.config = certmagic.New(c.cache, certmagic.Config{
+		Storage:             c.storage,
+		Logger:              logger,
+		OnEvent:             c.onEvent,
+		DisableStorageCheck: true,
+		OCSP:                certmagic.OCSPConfig{DisableStapling: true},
+	})
+	issuer := certmagic.NewACMEIssuer(c.config, certmagic.ACMEIssuer{
+		CA:                      settings.DirectoryURL,
+		TestCA:                  testCA,
+		Agreed:                  true,
+		DisableTLSALPNChallenge: true,
+		// Caddy serves port 80 on every ingress Node, and the answers come
+		// from acme_challenges. CertMagic's own challenge server only finds
+		// the port in use.
+		ListenHost:   "127.0.0.1",
+		TrustedRoots: roots,
+		Logger:       logger,
+		HTTPProxy:    func(*http.Request) (*url.URL, error) { return nil, nil },
+	})
+	c.config.Issuers = []certmagic.Issuer{issuer}
+	return c, nil
+}
+
+func (c *certIssuer) stop() {
+	for _, managed := range c.managed {
+		managed.cancel()
+	}
+	c.cache.Stop()
+}
+
+// onEvent stops an order of a host that does not resolve to an ingress Node
+// before it reaches the CA, and records the status of each order.
+func (c *certIssuer) onEvent(ctx context.Context, event string, data map[string]any) error {
+	name, _ := data["identifier"].(string)
+	if name == "" {
+		return nil
+	}
+	owner, _, ingress := c.storage.state()
+	switch event {
+	case "cert_obtaining":
+		if _, err := checkDNS(ctx, name, ingress); err != nil {
+			slog.Info("skipped an ingress certificate", "host", name, "error", err)
+			now := host.UnixSeconds()
+			if writeErr := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), now+dnsRetrySeconds, now)}); writeErr != nil {
+				slog.Warn("could not record an ingress certificate status", "host", name, "error", writeErr)
+			}
+			return err
 		}
-		switch authorization.Status {
-		case acme.StatusValid:
+	case "cert_failed":
+		message := "The order failed."
+		if err, ok := data["error"].(error); ok {
+			message = err.Error()
+		}
+		slog.Warn("could not issue an ingress certificate", "host", name, "error", message)
+		if err := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "failed", message, 0, host.UnixSeconds())}); err != nil {
+			slog.Warn("could not record an ingress certificate status", "host", name, "error", err)
+		}
+	case "cert_obtained":
+		slog.Info("issued an ingress certificate", "host", name)
+	}
+	return nil
+}
+
+// manage gives CertMagic the routed hosts that resolve to an ingress Node,
+// and takes back the hosts that lost their route.
+func (c *certIssuer) manage(ctx context.Context, owner string, hosts []string, states []certificateState, ingress []netip.Addr, now int64) error {
+	routed := map[string]bool{}
+	for _, name := range hosts {
+		routed[name] = true
+	}
+	for name, managed := range c.managed {
+		if !routed[name] {
+			managed.cancel()
+			c.cache.RemoveManaged([]certmagic.SubjectIssuer{{Subject: name}})
+			delete(c.managed, name)
+		}
+	}
+	byHost := map[string]certificateState{}
+	for _, state := range states {
+		byHost[state.host] = state
+	}
+	orders := 0
+	for _, name := range hosts {
+		if _, ok := c.managed[name]; ok {
 			continue
-		case acme.StatusPending:
-		default:
-			return "", "", failed(fmt.Sprintf("The CA reports the authorization as %s.", debugStatus(authorization.Status)))
 		}
-		index := slices.IndexFunc(authorization.Challenges, func(c *acme.Challenge) bool { return c.Type == "http-01" })
-		if index < 0 {
-			return "", "", failed("The CA offers no HTTP-01 challenge.")
+		state, known := byHost[name]
+		if known && state.status == "dns_mismatch" && state.nextAttemptAt > now {
+			continue
 		}
-		challenge := authorization.Challenges[index]
-		keyAuthorization, err := client.HTTP01ChallengeResponse(challenge.Token)
-		if err != nil {
-			return "", "", failed(acmeErrorText(err))
+		hasCertificate := known && state.certificatePEM != ""
+		if !hasCertificate && orders >= maxOrdersPerTick {
+			continue
 		}
-		if err := corrosion.PostTransaction(owner, []corrosion.Statement{{
-			SQL:    "INSERT INTO acme_challenges (token, host, key_authorization, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT (token) DO UPDATE SET host = excluded.host, key_authorization = excluded.key_authorization, expires_at = excluded.expires_at",
-			Params: []any{challenge.Token, name, keyAuthorization, host.UnixSeconds() + challengeTTL},
-		}}); err != nil {
-			return "", "", failed(err.Error())
+		if _, err := checkDNS(ctx, name, ingress); err != nil {
+			slog.Info("skipped an ingress certificate", "host", name, "error", err)
+			if err := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), now+dnsRetrySeconds, now)}); err != nil {
+				return err
+			}
+			continue
 		}
-		if err := selfCheck(ctx, name, challenge.Token, keyAuthorization, targets); err != nil {
-			return "", "", err
+		if !hasCertificate {
+			orders++
 		}
-		accepted, err := client.Accept(ctx, challenge)
-		if err == nil && accepted.Error != nil {
-			err = accepted.Error
+		hostCtx, cancel := context.WithCancel(ctx)
+		if err := c.config.ManageAsync(hostCtx, []string{name}); err != nil {
+			cancel()
+			return err
 		}
-		if err != nil {
-			return "", "", failed(acmeErrorText(err))
-		}
+		c.managed[name] = managedHost{hostCtx, cancel}
 	}
-	ready, err := pollReady(ctx, client, order.URI)
-	if err != nil {
-		return "", "", failed(acmeErrorText(err))
-	}
-	if ready.Status != acme.StatusReady {
-		problem := debugStatus(ready.Status)
-		if ready.Error != nil && ready.Error.Detail != "" {
-			problem = ready.Error.Detail
-		}
-		return "", "", failed(fmt.Sprintf("The CA did not validate %s: %s", name, problem))
-	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", "", failed("cryptographic operation failed")
-	}
-	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{name}}, key)
-	if err != nil {
-		return "", "", failed(err.Error())
-	}
-	finalizeCtx, cancel := context.WithTimeout(ctx, pollTimeout)
-	defer cancel()
-	chain, _, err := client.CreateCertFromOrder(finalizeCtx, ready, csr, true)
-	if err != nil {
-		return "", "", failed(acmeErrorText(err))
-	}
-	var certificatePEM bytes.Buffer
-	for _, der := range chain {
-		_ = pem.Encode(&certificatePEM, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return "", "", failed("cryptographic operation failed")
-	}
-	return certificatePEM.String(), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})), nil
+	return nil
 }
 
-// pollReady polls the order like instant-acme's poll_ready with a two
-// minute RetryPolicy: a wait of 250 ms that doubles before each poll, until
-// the order is ready or invalid.
-func pollReady(ctx context.Context, client *acme.Client, orderURL string) (*acme.Order, error) {
-	deadline := time.Now().Add(pollTimeout)
-	delay := 250 * time.Millisecond
-	for {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(delay):
+// replace orders new certificates for managed hosts whose resealed rows
+// are pending after a key rotation.
+func (c *certIssuer) replace(names []string) {
+	for _, name := range names {
+		managed, ok := c.managed[name]
+		c.mu.Lock()
+		running := c.replacing[name]
+		if ok && !running {
+			c.replacing[name] = true
 		}
-		delay *= 2
-		if time.Now().Add(delay).After(deadline) {
-			return nil, context.DeadlineExceeded
+		c.mu.Unlock()
+		if !ok || running {
+			continue
 		}
-		order, err := client.GetOrder(ctx, orderURL)
-		if err != nil {
-			return nil, err
-		}
-		if order.Error != nil {
-			return nil, order.Error
-		}
-		if order.Status == acme.StatusReady || order.Status == acme.StatusInvalid {
-			return order, nil
-		}
+		go func() {
+			if err := c.config.RenewCertAsync(managed.ctx, name, true); err != nil && managed.ctx.Err() == nil {
+				slog.Warn("could not replace an ingress certificate", "host", name, "error", err)
+			}
+			c.mu.Lock()
+			delete(c.replacing, name)
+			c.mu.Unlock()
+		}()
 	}
 }
 
-// resultRow is the certificate row after one order: the new certificate,
-// or the failure and the next attempt. A failure keeps the stored
-// certificate.
-func resultRow(key tlsKey, name, certificatePEM, privateKeyPEM string, outcome error, previous *certificateState, now int64) (corrosion.Statement, error) {
-	if outcome == nil {
-		sealed, err := seal(key, name, []byte(privateKeyPEM))
-		if err != nil {
-			return corrosion.Statement{}, err
-		}
-		return corrosion.Statement{
-			SQL:    "INSERT INTO tls_certificates (host, certificate_pem, key_sealed, not_after, status, error, next_attempt_at, updated_at) VALUES (?, ?, ?, ?, 'issued', '', 0, ?) ON CONFLICT (host) DO UPDATE SET certificate_pem = excluded.certificate_pem, key_sealed = excluded.key_sealed, not_after = excluded.not_after, status = excluded.status, error = excluded.error, next_attempt_at = excluded.next_attempt_at, updated_at = excluded.updated_at",
-			Params: []any{name, certificatePEM, sealed, notAfter(certificatePEM), now},
-		}, nil
-	}
-	status, nextAttemptAt := "failed", backoff(previous, now)
-	var issueErr *issueError
-	if errors.As(outcome, &issueErr) && issueErr.dns {
-		status, nextAttemptAt = "dns_mismatch", now+dnsRetrySeconds
-	}
-	return corrosion.Statement{
-		SQL:    "INSERT INTO tls_certificates (host, status, error, next_attempt_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (host) DO UPDATE SET status = excluded.status, error = excluded.error, next_attempt_at = excluded.next_attempt_at, updated_at = excluded.updated_at",
-		Params: []any{name, status, host.TruncateChars(outcome.Error(), maxErrorLength), nextAttemptAt, now},
-	}, nil
-}
-
-// issuerState keeps the account in use between ticks, for one directory.
-type issuerState struct {
-	directoryURL string
-	client       *acme.Client
-}
-
-func tick(ctx context.Context, root string, state *issuerState) error {
+// tick brings the issuer in line with the settings and the routes. current
+// is the CertMagic setup between ticks.
+func tick(ctx context.Context, root string, current **certIssuer) error {
 	settings, ok := readIssuer(root)
 	if !ok {
-		*state = issuerState{}
+		if *current != nil {
+			(*current).stop()
+			*current = nil
+		}
 		return nil
 	}
 	keys := readKeys(root)
@@ -737,19 +631,21 @@ func tick(ctx context.Context, root string, state *issuerState) error {
 		return err
 	}
 	states := parseStates(rows)
-	p := plan(hosts, states, host.UnixSeconds())
+	now := host.UnixSeconds()
+	p := plan(hosts, states, now)
 	if err := corrosion.PostTransaction(owner, p.housekeeping); err != nil {
 		return err
 	}
-	if len(p.order) == 0 {
-		return nil
-	}
-	if state.client == nil || state.directoryURL != settings.DirectoryURL {
-		client, err := account(ctx, root, owner, keys, settings)
+	if *current == nil || (*current).identity != issuerIdentity(root, settings) {
+		if *current != nil {
+			(*current).stop()
+			*current = nil
+		}
+		next, err := newCertIssuer(root, settings)
 		if err != nil {
 			return err
 		}
-		*state = issuerState{directoryURL: settings.DirectoryURL, client: client}
+		*current = next
 	}
 	var ingress []netip.Addr
 	for _, text := range settings.PublicIPs {
@@ -757,41 +653,11 @@ func tick(ctx context.Context, root string, state *issuerState) error {
 			ingress = append(ingress, address)
 		}
 	}
-	for _, name := range p.order {
-		orderCtx, cancel := context.WithTimeout(ctx, orderTimeout)
-		certificatePEM, privateKeyPEM, outcome := issue(orderCtx, state.client, owner, name, ingress)
-		cancel()
-		// Shutdown aborts the order without recording it, like the Rust task.
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if outcome != nil && errors.Is(orderCtx.Err(), context.DeadlineExceeded) {
-			outcome = failed("The order timed out.")
-		}
-		var issueErr *issueError
-		switch {
-		case outcome == nil:
-			slog.Info("issued an ingress certificate", "host", name)
-		case errors.As(outcome, &issueErr) && issueErr.dns:
-			slog.Info("skipped an ingress certificate", "host", name, "error", outcome)
-		default:
-			slog.Warn("could not issue an ingress certificate", "host", name, "error", outcome)
-		}
-		var previous *certificateState
-		if index := slices.IndexFunc(states, func(s certificateState) bool { return s.host == name }); index >= 0 {
-			previous = &states[index]
-		}
-		row, err := resultRow(keys[0], name, certificatePEM, privateKeyPEM, outcome, previous, host.UnixSeconds())
-		if err != nil {
-			return err
-		}
-		if err := corrosion.PostTransaction(owner, []corrosion.Statement{
-			row,
-			{SQL: "DELETE FROM acme_challenges WHERE host = ?", Params: []any{name}},
-		}); err != nil {
-			return err
-		}
+	(*current).storage.update(owner, keys, ingress)
+	if err := (*current).manage(ctx, owner, hosts, states, ingress, now); err != nil {
+		return err
 	}
+	(*current).replace(p.replace)
 	return nil
 }
 
@@ -800,7 +666,12 @@ func tick(ctx context.Context, root string, state *issuerState) error {
 func runIssuer(ctx context.Context, root string) {
 	ticker := time.NewTicker(issuerTick)
 	defer ticker.Stop()
-	var state issuerState
+	var current *certIssuer
+	defer func() {
+		if current != nil {
+			current.stop()
+		}
+	}()
 	lastError := ""
 	for first := true; ; first = false {
 		if !first {
@@ -813,7 +684,7 @@ func runIssuer(ctx context.Context, root string) {
 		if ctx.Err() != nil {
 			return
 		}
-		err := tick(ctx, root, &state)
+		err := tick(ctx, root, &current)
 		if ctx.Err() != nil {
 			return
 		}
@@ -831,3 +702,43 @@ func runIssuer(ctx context.Context, root string) {
 		}
 	}
 }
+
+// slogCore sends CertMagic's warnings and errors to slog.
+type slogCore struct{ fields []zapcore.Field }
+
+func (c slogCore) Enabled(level zapcore.Level) bool { return level >= zapcore.WarnLevel }
+
+func (c slogCore) With(fields []zapcore.Field) zapcore.Core {
+	return slogCore{append(slices.Clone(c.fields), fields...)}
+}
+
+func (c slogCore) Check(entry zapcore.Entry, checked *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if c.Enabled(entry.Level) {
+		return checked.AddCore(entry, c)
+	}
+	return checked
+}
+
+func (c slogCore) Write(entry zapcore.Entry, fields []zapcore.Field) error {
+	encoder := zapcore.NewMapObjectEncoder()
+	for _, field := range append(slices.Clone(c.fields), fields...) {
+		field.AddTo(encoder)
+	}
+	keys := make([]string, 0, len(encoder.Fields))
+	for key := range encoder.Fields {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	args := make([]any, 0, 2*len(keys))
+	for _, key := range keys {
+		args = append(args, key, encoder.Fields[key])
+	}
+	level := slog.LevelWarn
+	if entry.Level >= zapcore.ErrorLevel {
+		level = slog.LevelError
+	}
+	slog.Log(context.Background(), level, "certmagic: "+entry.Message, args...)
+	return nil
+}
+
+func (slogCore) Sync() error { return nil }

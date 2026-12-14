@@ -25,12 +25,15 @@ import (
 // TestIssuerOrdersFromPebble runs the certificate issuer against a real ACME
 // server. It needs INGRESS_PEBBLE_DIRECTORY (the Pebble directory URL),
 // INGRESS_PEBBLE_CA (Pebble's minica PEM), root for port 80 on 127.0.0.78,
-// and DNS for sslip.io. Pebble validates HTTP-01 on port 80, for example:
+// and DNS for sslip.io. Nothing may listen on 127.0.0.80:80. Pebble validates HTTP-01 on port 80, for example:
 //
 //	docker run -d --network host -v $PWD/pebble.json:/config.json \
 //	  ghcr.io/letsencrypt/pebble -config /config.json
 //
-// with listenAddress 127.0.0.1:24000 and httpPort 80 in pebble.json.
+// with listenAddress 127.0.0.1:24000 and httpPort 80 in pebble.json. When
+// the validityPeriod of Pebble's default profile is below ten minutes, for
+// example 90 seconds, the test also waits until CertMagic renews the
+// certificate by itself.
 // Corrosion is a fake on 127.0.0.77:8080 that runs the real SQL on SQLite,
 // and 127.0.0.78:80 serves the stored challenges, like Caddy does.
 func TestIssuerOrdersFromPebble(t *testing.T) {
@@ -53,7 +56,7 @@ func TestIssuerOrdersFromPebble(t *testing.T) {
 	}
 	request := &controlv1.IngressReconcileRequest{
 		Enabled: true, TlsEnabled: true, TlsKey: bytes.Repeat([]byte{7}, keyLength), TlsIssuer: true,
-		AcmeDirectoryUrl: directory, IngressPublicIps: []string{"127.0.0.78"}, AcmeCaPem: string(caPEM),
+		AcmeDirectoryUrl: directory, IngressPublicIps: []string{"127.0.0.78", "127.0.0.80"}, AcmeCaPem: string(caPEM),
 	}
 	if err := validateTLSRequest(request); err != nil {
 		t.Fatal(err)
@@ -67,12 +70,20 @@ func TestIssuerOrdersFromPebble(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	var state issuerState
+	interval := renewCheckInterval
+	renewCheckInterval = 5 * time.Second
+	t.Cleanup(func() { renewCheckInterval = interval })
+	var state *certIssuer
+	t.Cleanup(func() {
+		if state != nil {
+			state.stop()
+		}
+	})
 	if err := tick(ctx, root, &state); err != nil {
 		t.Fatal(err)
 	}
-	certificate := storedRow(t, db, name)
-	if certificate.status != "issued" || certificate.message != "" {
+	certificate := waitForRow(t, db, name, func(row certificateRow) bool { return row.status == "issued" })
+	if certificate.message != "" {
 		t.Fatalf("certificate row %+v", certificate)
 	}
 	keys := readKeys(root)
@@ -105,33 +116,82 @@ func TestIssuerOrdersFromPebble(t *testing.T) {
 	if err := tick(ctx, root, &state); err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(2 * time.Second)
 	if again := storedRow(t, db, name); again.certificatePEM != certificate.certificatePEM {
 		t.Fatal("an issued certificate was ordered again")
 	}
 
-	// A new issuer restores the stored account and renews a pending row.
+	// A new issuer restores the stored account and replaces a pending row.
+	state.stop()
+	state = nil
 	mustExec(t, db, "UPDATE tls_certificates SET status = 'pending' WHERE host = ?", name)
-	var fresh issuerState
-	if err := tick(ctx, root, &fresh); err != nil {
+	if err := tick(ctx, root, &state); err != nil {
 		t.Fatal(err)
 	}
-	renewed := storedRow(t, db, name)
-	if renewed.status != "issued" || renewed.certificatePEM == certificate.certificatePEM {
-		t.Fatalf("renewal %+v", renewed.status)
+	waitForRow(t, db, name, func(row certificateRow) bool {
+		return row.status == "issued" && row.certificatePEM != certificate.certificatePEM
+	})
+	var accounts []string
+	rows, err := db.Query("SELECT credentials_sealed FROM acme_accounts")
+	if err != nil {
+		t.Fatal(err)
 	}
-	db.QueryRow("SELECT COUNT(*) FROM acme_accounts").Scan(&count)
-	if count != 1 || fresh.client.KID == "" {
+	for rows.Next() {
+		var sealed string
+		rows.Scan(&sealed)
+		accounts = append(accounts, sealed)
+	}
+	rows.Close()
+	if len(accounts) != 1 || accounts[0] != sealedAccount {
 		t.Fatal("the new issuer must reuse the stored account")
+	}
+
+	// CertMagic renews a short certificate by itself.
+	replaced := storedRow(t, db, name)
+	if leaf, ok := leafCertificate(replaced.certificatePEM); ok && leaf.NotAfter.Sub(leaf.NotBefore) < 10*time.Minute {
+		waitForRow(t, db, name, func(row certificateRow) bool {
+			return row.status == "issued" && row.certificatePEM != replaced.certificatePEM
+		})
 	}
 
 	// A host that resolves elsewhere is not ordered.
 	const elsewhere = "app.127-0-0-79.sslip.io"
 	mustExec(t, db, "INSERT INTO ingress_http_routes (host, workload_id, namespace, port, revision) VALUES (?, 'web', 'default', 3000, 1)", elsewhere)
-	if err := tick(ctx, root, &fresh); err != nil {
+	if err := tick(ctx, root, &state); err != nil {
 		t.Fatal(err)
 	}
 	if row := storedRow(t, db, elsewhere); row.status != "dns_mismatch" || row.message != elsewhere+" resolves to 127.0.0.79, not to an ingress server." {
 		t.Fatalf("dns mismatch row %+v", row)
+	}
+
+	// An order fails when an ingress address that the host resolves to does
+	// not serve the challenge.
+	const unserved = "app.127-0-0-80.sslip.io"
+	mustExec(t, db, "INSERT INTO ingress_http_routes (host, workload_id, namespace, port, revision) VALUES (?, 'web', 'default', 3000, 1)", unserved)
+	if err := tick(ctx, root, &state); err != nil {
+		t.Fatal(err)
+	}
+	row := waitForRow(t, db, unserved, func(row certificateRow) bool { return row.status == "failed" })
+	if !strings.Contains(row.message, "The ingress server 127.0.0.80 does not serve the challenge for "+unserved+".") {
+		t.Fatalf("failed row %+v", row)
+	}
+}
+
+// waitForRow waits until the certificate row of name matches done.
+func waitForRow(t *testing.T, db *sql.DB, name string, done func(certificateRow) bool) certificateRow {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		var row certificateRow
+		err := db.QueryRow("SELECT certificate_pem, key_sealed, status, error, not_after FROM tls_certificates WHERE host = ?", name).
+			Scan(&row.certificatePEM, &row.keySealed, &row.status, &row.message, &row.notAfter)
+		if err == nil && done(row) {
+			return row
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("certificate row of %s: %+v %v", name, row, err)
+		}
+		time.Sleep(time.Second)
 	}
 }
 

@@ -80,6 +80,7 @@ The other packages:
 - `github.com/moby/moby/client`: the Docker Engine API client.
 - `modernc.org/sqlite`: the SQLite driver, pure Go.
 - `google.golang.org/grpc`: the control protocol.
+- `github.com/caddyserver/certmagic`: orders and renews the ingress certificates on the issuer Node. `internal/control/ingress/certstorage.go` keeps its data in the Corrosion tables `tls_certificates`, `acme_accounts`, and `acme_challenges`, in the form that older Sentinel versions read.
 - `log/slog`: logging.
 
 ## Environment configuration
