@@ -553,7 +553,7 @@ func TestASingleUpstreamHasNoPassiveHealthCheck(t *testing.T) {
 	}
 }
 
-func TestRendersLocalUpstreamsFirstWithPassiveHealthAndFirstPolicy(t *testing.T) {
+func TestRendersLocalUpstreamsFirstWithPassiveHealthAndRoundRobin(t *testing.T) {
 	rendered := config(t, []storedRoute{stored("app.example.com", "web", 3000)}, []liveEndpoint{
 		endpoint("web", "10.240.0.4", "100.64.2.9"),
 		endpoint("web", "10.240.0.3", "100.64.1.7"),
