@@ -26,7 +26,7 @@
    "--version"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
@@ -34,7 +34,7 @@
    "-V"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
@@ -50,7 +50,7 @@
    "-Vh"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
@@ -59,7 +59,7 @@
    "-V"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
@@ -77,7 +77,7 @@
    "--help"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
@@ -86,7 +86,7 @@
    "extra"
   ],
   "code": 0,
-  "stdout": "sentinel 1.2.2\n",
+  "stdout": "sentinel 1.2.3\n",
   "stderr": ""
  },
  {
