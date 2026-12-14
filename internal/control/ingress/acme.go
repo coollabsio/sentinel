@@ -55,7 +55,12 @@ const (
 	challengeTTL      = 900
 	selfCheckAttempts = 30
 	selfCheckInterval = 2 * time.Second
-	dnsRetrySeconds   = 600
+	// A host that does not resolve to an ingress Node is checked again
+	// after dnsRetryMinSeconds, then after twice the previous wait, up to
+	// dnsRetryMaxSeconds. Coolify often creates the DNS record a few
+	// seconds before the route, so the first retry comes soon.
+	dnsRetryMinSeconds = 30
+	dnsRetryMaxSeconds = 600
 	// orphanGraceSeconds keeps the certificate of a host without a route, so
 	// a domain that comes back soon needs no new order.
 	orphanGraceSeconds = 7 * 86_400
@@ -168,6 +173,15 @@ func failureRow(name, status, message string, nextAttemptAt, now int64) corrosio
 		SQL:    "INSERT INTO tls_certificates (host, status, error, next_attempt_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (host) DO UPDATE SET status = excluded.status, error = excluded.error, next_attempt_at = excluded.next_attempt_at, updated_at = excluded.updated_at",
 		Params: []any{name, status, host.TruncateChars(message, maxErrorLength), nextAttemptAt, now},
 	}
+}
+
+// dnsRetryAt is when a host that failed the DNS check is checked again.
+func dnsRetryAt(state certificateState, known bool, now int64) int64 {
+	wait := int64(dnsRetryMinSeconds)
+	if known && state.status == "dns_mismatch" {
+		wait = min(max(2*(state.nextAttemptAt-state.updatedAt), dnsRetryMinSeconds), dnsRetryMaxSeconds)
+	}
+	return now + wait
 }
 
 func accountContext(directoryURL string) string { return "acme-account:" + directoryURL }
@@ -493,7 +507,7 @@ func (c *certIssuer) onEvent(ctx context.Context, event string, data map[string]
 		if _, err := checkDNS(ctx, name, ingress); err != nil {
 			slog.Info("skipped an ingress certificate", "host", name, "error", err)
 			now := host.UnixSeconds()
-			if writeErr := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), now+dnsRetrySeconds, now)}); writeErr != nil {
+			if writeErr := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), now+dnsRetryMinSeconds, now)}); writeErr != nil {
 				slog.Warn("could not record an ingress certificate status", "host", name, "error", writeErr)
 			}
 			return err
@@ -546,7 +560,7 @@ func (c *certIssuer) manage(ctx context.Context, owner string, hosts []string, s
 		}
 		if _, err := checkDNS(ctx, name, ingress); err != nil {
 			slog.Info("skipped an ingress certificate", "host", name, "error", err)
-			if err := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), now+dnsRetrySeconds, now)}); err != nil {
+			if err := corrosion.PostTransaction(owner, []corrosion.Statement{failureRow(name, "dns_mismatch", err.Error(), dnsRetryAt(state, known, now), now)}); err != nil {
 				return err
 			}
 			continue
