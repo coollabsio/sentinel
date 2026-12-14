@@ -761,6 +761,17 @@ message IngressRoute {
   // The HMAC secret of the cookie value: 16 to 128 printable ASCII
   // characters. Set exactly when the cookie name is set.
   string sticky_session_secret = 20;
+  // Maintenance needs `ingress.maintenance.v1` and is empty on a redirect
+  // route. Sentinel stores it with the proxy options. In maintenance, Caddy
+  // answers every request of the route with 503 and an HTML page instead of
+  // proxying, also when the workload has no live upstream. The IP allow list,
+  // basic auth, response headers, and compression still apply. The workload
+  // keeps running.
+  bool maintenance = 21;
+  // The HTML of the maintenance page: at most 262144 bytes of valid UTF-8,
+  // sent as is (Caddy placeholders are not replaced). Empty: the default page
+  // of Coolify. Only set when `maintenance` is set.
+  string maintenance_page = 22;
 }
 
 // A header that the ingress sets. The name is an HTTP token of at most 64

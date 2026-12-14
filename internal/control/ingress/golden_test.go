@@ -52,12 +52,26 @@ func richRoutes() []storedRoute {
 	stickyAge.StickySessionCookieName = "lb-web"
 	stickyAge.StickySessionMaxAgeSeconds = 3600
 	stickyAge.StickySessionSecret = "fedcba9876543210fedcba9876543210"
+	// Maintenance wins over a workload without upstreams and keeps the
+	// allow list, noindex, and compression.
+	maintenance := r("maintenance.example.com", "", "missing", 80)
+	maintenance.Maintenance = true
+	maintenance.AllowedIps = []string{"203.0.113.0/24"}
+	maintenance.Noindex = true
+	maintenance.Compress = true
+	// A custom page keeps basic auth; its braces are escaped.
+	custom := r("custom.example.com", "/docs", "web", 3000)
+	custom.Maintenance = true
+	custom.MaintenancePage = `<p>{http.request.header.Cookie} {env.HOME} \{x} é</p>`
+	custom.StripPath = true
+	custom.BasicAuthUsername = "admin"
+	custom.BasicAuthPasswordHash = "$2y$10$" + strings.Repeat("b", 53)
 	var routes []storedRoute
 	for _, route := range []*controlv1.IngressRoute{
 		protected, strip, r("a.example.com", "/api/v2", "api", 4001), r("secure.example.com", "", "web", 3000), open, temp,
 		{Host: "www.example.com", RedirectHost: "secure.example.com"},
 		{Host: "old.example.com", RedirectHost: "plain.example.com", TemporaryRedirect: true},
-		r("plain.example.com", "", "missing", 80), sticky, stickyAge,
+		r("plain.example.com", "", "missing", 80), sticky, stickyAge, maintenance, custom,
 	} {
 		routes = append(routes, storedRouteOf(route))
 	}
@@ -76,11 +90,15 @@ func richEndpoints() []liveEndpoint {
 	}
 }
 
-// withPageMarkers replaces the bodies of the error pages with their file
-// names, so the golden files do not repeat the pages.
+// withPageMarkers replaces the bodies of the error pages and the escaped
+// default maintenance page with their file names, so the golden files do not
+// repeat the pages.
 func withPageMarkers(config []byte) string {
 	out := string(config)
-	for file, page := range map[string]string{"errorpages/404.html": notFoundPage, "errorpages/503.html": unavailablePage} {
+	for file, page := range map[string]string{
+		"errorpages/404.html": notFoundPage, "errorpages/503.html": unavailablePage,
+		"errorpages/maintenance.html (escaped)": escapePlaceholders(maintenancePage),
+	} {
 		out = strings.ReplaceAll(out, string(appendString(nil, page)), string(appendString(nil, "<"+file+">")))
 	}
 	return out

@@ -209,3 +209,78 @@ func TestRejectsInvalidStickySessions(t *testing.T) {
 		}
 	}
 }
+
+func TestMaintenanceRoundTripsTheStoredForm(t *testing.T) {
+	page := "<p>{http.request.header.Cookie} \"é\"</p>\n"
+	for _, c := range []struct {
+		options routeOptions
+		stored  string
+	}{
+		{routeOptions{maintenance: true}, `{"maintenance":true}`},
+		{routeOptions{maintenance: true, maintenancePage: page}, `{"maintenance":true,"maintenance_page":"<p>{http.request.header.Cookie} \"é\"</p>\n"}`},
+		{routeOptions{compress: true, maintenance: true}, `{"compress":true,"maintenance":true}`},
+	} {
+		if err := c.options.validate(); err != nil {
+			t.Fatal(err)
+		}
+		if c.options.stored() != c.stored {
+			t.Fatalf("stored %s", c.options.stored())
+		}
+		if parsed, err := parseStoredOptions(c.stored); err != nil || !parsed.equal(c.options) {
+			t.Fatalf("%s: %+v %v", c.stored, parsed, err)
+		}
+	}
+	for _, value := range []string{
+		`{"maintenance":null}`,
+		`{"maintenance":"true"}`,
+		`{"maintenance":1}`,
+		`{"maintenance_page":"<p>x</p>"}`,
+		`{"maintenance":false,"maintenance_page":"<p>x</p>"}`,
+		`{"maintenance":true,"maintenance_page":null}`,
+	} {
+		if _, err := parseStoredOptions(value); err == nil {
+			t.Errorf("%s must fail", value)
+		}
+	}
+}
+
+func TestValidatesTheMaintenancePage(t *testing.T) {
+	for _, c := range []routeOptions{
+		{maintenancePage: "<p>x</p>"},
+		{maintenance: true, maintenancePage: strings.Repeat("a", 262145)},
+		{maintenance: true, maintenancePage: "<p>\xff</p>"},
+	} {
+		if c.validate() == nil {
+			t.Errorf("%.40q must fail", c.maintenancePage)
+		}
+	}
+	for _, c := range []routeOptions{
+		{maintenance: true},
+		{maintenance: true, maintenancePage: strings.Repeat("a", 262144)},
+		{maintenance: true, maintenancePage: strings.Repeat("é", 131072)},
+	} {
+		if err := c.validate(); err != nil {
+			t.Errorf("%.40q: %v", c.maintenancePage, err)
+		}
+	}
+}
+
+// Caddy's replacer drops the backslash before an escaped brace and keeps
+// every other byte, so the escaped page is the page with a backslash before
+// each brace.
+func TestEscapesEveryPlaceholderBraceOfTheMaintenancePage(t *testing.T) {
+	for page, want := range map[string]string{
+		"{http.request.header.Cookie}": `\{http.request.header.Cookie\}`,
+		`a\{b}`:                        `a\\{b\}`,
+		"}{":                           `\}\{`,
+		"no braces":                    "no braces",
+	} {
+		if got := escapePlaceholders(page); got != want {
+			t.Errorf("%q: %q, want %q", page, got, want)
+		}
+	}
+	body := routeOptions{maintenance: true, maintenancePage: "{env.HOME}"}.maintenanceResponse()["body"]
+	if body != `\{env.HOME\}` {
+		t.Fatalf("body %q", body)
+	}
+}

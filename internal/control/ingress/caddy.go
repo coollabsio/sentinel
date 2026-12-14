@@ -37,18 +37,24 @@ const (
 )
 
 // The error pages are the rendered Coolify view resources/views/proxy/error-page.blade.php
-// (status 404 and 503), so a cluster shows the same pages as the v4 proxy. A
-// script on the page shows the requested host. When the view changes, render
-// it again and replace these files.
+// (status 404 and 503), so a cluster shows the same pages as the v4 proxy.
+// The default maintenance page is the rendered view
+// resources/views/proxy/maintenance-page.blade.php. A script on each page
+// shows the requested host. When a view changes, render it again (php artisan
+// tinker --execute 'echo view("proxy.maintenance-page")->render();') and
+// replace its file.
 var (
 	//go:embed errorpages/404.html
 	notFoundPage string
 	//go:embed errorpages/503.html
 	unavailablePage string
+	//go:embed errorpages/maintenance.html
+	maintenancePage string
 )
 
 // errorPage sends an error page. Caddy replaces known placeholders in the
-// body; the pages contain none.
+// body; the pages contain none. A maintenance page, which a user can write,
+// goes through maintenanceResponse, which escapes them.
 func errorPage(status int, page string) obj {
 	return obj{
 		"handler":     "static_response",
@@ -189,6 +195,13 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 				continue
 			}
 			handle = append(handle, options.handlers(route.noindex)...)
+			// Maintenance wins over the workload, also one without a live
+			// upstream.
+			if options.maintenance {
+				handle = append(handle, options.maintenanceResponse())
+				add(route, obj{"match": []any{matcher}, "handle": handle, "terminal": true})
+				continue
+			}
 			if route.stripPath && route.path != "" {
 				handle = append(handle, obj{"handler": "rewrite", "strip_path_prefix": route.path})
 			}

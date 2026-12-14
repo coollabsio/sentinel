@@ -357,6 +357,10 @@ type ingressHeaderRequest struct {
 	Value string `json:"value"`
 }
 
+// ingressReconcileBodyLimit fits the maintenance pages of many routes (at
+// most 256 KiB each) and stays below the gRPC message limit of 16 MiB.
+const ingressReconcileBodyLimit = 15 * 1024 * 1024
+
 type ingressRouteRequest struct {
 	Host                  string                 `json:"host"`
 	WorkloadID            string                 `json:"workload_id,default"`
@@ -378,6 +382,8 @@ type ingressRouteRequest struct {
 	StickyCookieName      string                 `json:"sticky_session_cookie_name,default"`
 	StickyMaxAgeSeconds   uint32                 `json:"sticky_session_max_age_seconds,default"`
 	StickySecret          string                 `json:"sticky_session_secret,default"`
+	Maintenance           bool                   `json:"maintenance,default"`
+	MaintenancePage       string                 `json:"maintenance_page,default"`
 }
 
 func (r *ingressRouteRequest) hasOptions() bool {
@@ -391,6 +397,10 @@ func (r *ingressRouteRequest) hasOptions() bool {
 
 func (r *ingressRouteRequest) hasStickySession() bool {
 	return r.StickyCookieName != "" || r.StickyMaxAgeSeconds != 0 || r.StickySecret != ""
+}
+
+func (r *ingressRouteRequest) hasMaintenance() bool {
+	return r.Maintenance || r.MaintenancePage != ""
 }
 
 func ingressHeaders(headers []ingressHeaderRequest) []*v1.IngressHeader {
@@ -437,8 +447,9 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 	}
 	// An older Sentinel ignores the options and would serve the route without
 	// its basic auth or IP allow list. It also ignores the previous TLS key and
-	// would stop serving every certificate that only that key opens, and it
-	// ignores a sticky session and serves round robin.
+	// would stop serving every certificate that only that key opens, it
+	// ignores a sticky session and serves round robin, and it ignores
+	// maintenance and serves the workload.
 	var needed []string
 	for _, route := range request.Routes {
 		if route.hasOptions() {
@@ -449,6 +460,12 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 	for _, route := range request.Routes {
 		if route.hasStickySession() {
 			needed = append(needed, protocol.CapabilityIngressStickySessions)
+			break
+		}
+	}
+	for _, route := range request.Routes {
+		if route.hasMaintenance() {
+			needed = append(needed, protocol.CapabilityIngressMaintenance)
 			break
 		}
 	}
@@ -492,6 +509,8 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 			StickySessionCookieName:    route.StickyCookieName,
 			StickySessionMaxAgeSeconds: route.StickyMaxAgeSeconds,
 			StickySessionSecret:        route.StickySecret,
+			Maintenance:                route.Maintenance,
+			MaintenancePage:            route.MaintenancePage,
 		})
 	}
 	for _, name := range request.Names {

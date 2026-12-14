@@ -409,6 +409,137 @@
             {
               "handle": [
                 {
+                  "handler": "authentication",
+                  "providers": {
+                    "http_basic": {
+                      "accounts": [
+                        {
+                          "password": "$2y$10$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                          "username": "admin"
+                        }
+                      ],
+                      "hash": {
+                        "algorithm": "bcrypt"
+                      },
+                      "hash_cache": {},
+                      "realm": "restricted"
+                    }
+                  }
+                },
+                {
+                  "body": "<p>\\{http.request.header.Cookie\\} \\{env.HOME\\} \\\\{x\\} é</p>",
+                  "handler": "static_response",
+                  "headers": {
+                    "Cache-Control": [
+                      "no-store"
+                    ],
+                    "Content-Type": [
+                      "text/html; charset=utf-8"
+                    ],
+                    "Retry-After": [
+                      "300"
+                    ]
+                  },
+                  "status_code": 503
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "custom.example.com"
+                  ],
+                  "path": [
+                    "/docs",
+                    "/docs/*"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "body": "Forbidden\n",
+                          "handler": "static_response",
+                          "headers": {
+                            "Content-Type": [
+                              "text/plain; charset=utf-8"
+                            ]
+                          },
+                          "status_code": 403
+                        }
+                      ],
+                      "match": [
+                        {
+                          "not": [
+                            {
+                              "remote_ip": {
+                                "ranges": [
+                                  "203.0.113.0/24"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "handler": "headers",
+                  "response": {
+                    "set": {
+                      "X-Robots-Tag": [
+                        "noindex, nofollow"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "encodings": {
+                    "gzip": {},
+                    "zstd": {}
+                  },
+                  "handler": "encode",
+                  "prefer": [
+                    "zstd",
+                    "gzip"
+                  ]
+                },
+                {
+                  "body": "<errorpages/maintenance.html (escaped)>",
+                  "handler": "static_response",
+                  "headers": {
+                    "Cache-Control": [
+                      "no-store"
+                    ],
+                    "Content-Type": [
+                      "text/html; charset=utf-8"
+                    ],
+                    "Retry-After": [
+                      "300"
+                    ]
+                  },
+                  "status_code": 503
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "maintenance.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
                   "handler": "static_response",
                   "headers": {
                     "Location": [

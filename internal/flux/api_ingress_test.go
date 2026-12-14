@@ -1,7 +1,9 @@
 package flux
 
 import (
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -132,5 +134,34 @@ func TestIngressReconcileRouteSendsStickySessionsOnlyToASentinelWithTheCapabilit
 	if route.StickySessionCookieName != "coolify_sticky" || route.StickySessionMaxAgeSeconds != 3600 ||
 		route.StickySessionSecret != "0123456789abcdef0123456789abcdef" {
 		t.Fatalf("unexpected route %v", route)
+	}
+}
+
+func TestIngressReconcileRouteSendsMaintenanceOnlyToASentinelWithTheCapability(t *testing.T) {
+	api := newTestAPI(t)
+	api.connect("server-old", "connection-1", protocol.CapabilityIngressReconcile, protocol.CapabilityIngressStickySessions)
+	outbound := api.connect("server-1", "connection-2", protocol.CapabilityIngressReconcile, protocol.CapabilityIngressMaintenance)
+	// Ten pages of 256 KiB fit the body limit of ingress.reconcile.
+	page := "<p>{http.request.header.Cookie}</p>" + strings.Repeat("a", 262144-35)
+	body := func(serverID string) object {
+		routes := []object{}
+		for i := range 10 {
+			routes = append(routes, object{
+				"host": fmt.Sprintf("app%d.example.com", i), "workload_id": "web", "namespace": "default", "port": 3000,
+				"maintenance": true, "maintenance_page": page,
+			})
+		}
+		return object{
+			"server_id": serverID, "command_id": "ingress-9", "enabled": true,
+			"caddy_version": "v2.11.7", "revision": 9, "routes": routes,
+		}
+	}
+	// An older Sentinel would serve the workload.
+	api.assertStatuses(ingressPath, []statusCase{{internalSecret, body("server-old"), http.StatusConflict}})
+
+	responses := api.postAsync(ingressPath, body("server-1"))
+	routes := receiveCommand(t, outbound, responses).GetIngressReconcile().GetRoutes()
+	if len(routes) != 10 || !routes[9].Maintenance || routes[9].MaintenancePage != page {
+		t.Fatalf("unexpected routes %d", len(routes))
 	}
 }

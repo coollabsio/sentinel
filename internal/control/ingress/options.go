@@ -2,6 +2,7 @@ package ingress
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
 )
@@ -25,6 +27,8 @@ const (
 	maxCookieMaxAge = 31536000
 	minCookieSecret = 16
 	maxCookieSecret = 128
+	// maxMaintenancePage is 256 KiB.
+	maxMaintenancePage = 262144
 )
 
 // forbiddenHeaders are connection, framing, proxy, and forwarding headers.
@@ -50,6 +54,7 @@ type header struct {
 // compression. Each option becomes a fixed Caddy handler; a value is only
 // ever a JSON string in a fixed place. The sticky session cookie
 // (ingress.sticky_sessions.v1) becomes the selection policy of the proxy.
+// Maintenance (ingress.maintenance.v1) replaces the proxy with a 503 page.
 type routeOptions struct {
 	basicAuthUsername     string
 	basicAuthPasswordHash string
@@ -60,6 +65,8 @@ type routeOptions struct {
 	stickyCookieName      string
 	stickyMaxAgeSeconds   uint32
 	stickySecret          string
+	maintenance           bool
+	maintenancePage       string
 }
 
 func optionsOf(route *controlv1.IngressRoute) routeOptions {
@@ -80,13 +87,16 @@ func optionsOf(route *controlv1.IngressRoute) routeOptions {
 		stickyCookieName:      route.GetStickySessionCookieName(),
 		stickyMaxAgeSeconds:   route.GetStickySessionMaxAgeSeconds(),
 		stickySecret:          route.GetStickySessionSecret(),
+		maintenance:           route.GetMaintenance(),
+		maintenancePage:       route.GetMaintenancePage(),
 	}
 }
 
 func (o routeOptions) isEmpty() bool {
 	return o.basicAuthUsername == "" && o.basicAuthPasswordHash == "" && len(o.allowedIPs) == 0 &&
 		len(o.requestHeaders) == 0 && len(o.responseHeaders) == 0 && !o.compress &&
-		o.stickyCookieName == "" && o.stickyMaxAgeSeconds == 0 && o.stickySecret == ""
+		o.stickyCookieName == "" && o.stickyMaxAgeSeconds == 0 && o.stickySecret == "" &&
+		!o.maintenance && o.maintenancePage == ""
 }
 
 func (o routeOptions) equal(other routeOptions) bool {
@@ -98,7 +108,9 @@ func (o routeOptions) equal(other routeOptions) bool {
 		o.compress == other.compress &&
 		o.stickyCookieName == other.stickyCookieName &&
 		o.stickyMaxAgeSeconds == other.stickyMaxAgeSeconds &&
-		o.stickySecret == other.stickySecret
+		o.stickySecret == other.stickySecret &&
+		o.maintenance == other.maintenance &&
+		o.maintenancePage == other.maintenancePage
 }
 
 // stored is the form in Corrosion: empty without options, else canonical
@@ -173,6 +185,14 @@ func (o routeOptions) stored() string {
 		field("sticky_session_secret")
 		out = appendString(out, o.stickySecret)
 	}
+	if o.maintenance {
+		field("maintenance")
+		out = append(out, "true"...)
+	}
+	if o.maintenancePage != "" {
+		field("maintenance_page")
+		out = appendString(out, o.maintenancePage)
+	}
 	return string(append(out, '}'))
 }
 
@@ -202,16 +222,17 @@ func parseStoredOptions(value string) (routeOptions, error) {
 		case "response_headers":
 			options.responseHeaders, err = strictHeaders(raw)
 		case "compress":
-			err = json.Unmarshal(raw, &options.compress)
-			if bytes.Equal(raw, []byte("null")) {
-				err = errStoredOptions
-			}
+			options.compress, err = strictBool(raw)
 		case "sticky_session_cookie_name":
 			options.stickyCookieName, err = strictString(raw)
 		case "sticky_session_max_age_seconds":
 			options.stickyMaxAgeSeconds, err = strictUint32(raw)
 		case "sticky_session_secret":
 			options.stickySecret, err = strictString(raw)
+		case "maintenance":
+			options.maintenance, err = strictBool(raw)
+		case "maintenance_page":
+			options.maintenancePage, err = strictString(raw)
 		default:
 			err = errStoredOptions
 		}
@@ -307,6 +328,14 @@ func strictString(raw json.RawMessage) (string, error) {
 	return s, nil
 }
 
+func strictBool(raw json.RawMessage) (bool, error) {
+	var value bool
+	if bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, &value) != nil {
+		return false, errStoredOptions
+	}
+	return value, nil
+}
+
 // strictUint32 accepts a JSON integer without a sign, fraction, or exponent.
 func strictUint32(raw json.RawMessage) (uint32, error) {
 	value, err := strconv.ParseUint(string(raw), 10, 32)
@@ -348,7 +377,16 @@ func (o routeOptions) validate() error {
 	if err := validateHeaders(o.responseHeaders, "response"); err != nil {
 		return err
 	}
-	return o.validateStickySession()
+	if err := o.validateStickySession(); err != nil {
+		return err
+	}
+	if o.maintenancePage != "" && !o.maintenance {
+		return errors.New("The maintenance page of an ingress route needs maintenance.")
+	}
+	if len(o.maintenancePage) > maxMaintenancePage || !utf8.ValidString(o.maintenancePage) {
+		return fmt.Errorf("The maintenance page of an ingress route must be valid UTF-8 of at most %d bytes.", maxMaintenancePage)
+	}
+	return nil
 }
 
 func (o routeOptions) validateStickySession() error {
@@ -405,6 +443,33 @@ func (o routeOptions) selectionPolicy() obj {
 		policy["max_age"] = fmt.Sprintf("%ds", o.stickyMaxAgeSeconds)
 	}
 	return policy
+}
+
+// maintenanceResponse answers with the maintenance page of the route, or the
+// default page. static_response replaces known placeholders in its body
+// (Caddy v2.11.7 modules/caddyhttp/staticresp.go: repl.ReplaceKnown(s.Body,
+// "")), including {env.*}, {file.*} and request data, and has no option to
+// turn that off. The replacer drops the backslash of an escaped brace (`\{`,
+// `\}`) and replaces nothing else, so escaping every brace sends the page
+// byte for byte.
+func (o routeOptions) maintenanceResponse() obj {
+	page := cmp.Or(o.maintenancePage, maintenancePage)
+	return obj{
+		"handler":     "static_response",
+		"status_code": 503,
+		"headers": obj{
+			"Cache-Control": []any{"no-store"},
+			"Content-Type":  []any{"text/html; charset=utf-8"},
+			"Retry-After":   []any{"300"},
+		},
+		"body": escapePlaceholders(page),
+	}
+}
+
+var placeholderEscaper = strings.NewReplacer("{", `\{`, "}", `\}`)
+
+func escapePlaceholders(text string) string {
+	return placeholderEscaper.Replace(text)
 }
 
 // handlers are the Caddy handlers before the proxy, in the order of decision

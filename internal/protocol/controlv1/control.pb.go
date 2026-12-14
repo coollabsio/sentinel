@@ -6638,8 +6638,19 @@ type IngressRoute struct {
 	// The HMAC secret of the cookie value: 16 to 128 printable ASCII
 	// characters. Set exactly when the cookie name is set.
 	StickySessionSecret string `protobuf:"bytes,20,opt,name=sticky_session_secret,json=stickySessionSecret,proto3" json:"sticky_session_secret,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Maintenance needs `ingress.maintenance.v1` and is empty on a redirect
+	// route. Sentinel stores it with the proxy options. In maintenance, Caddy
+	// answers every request of the route with 503 and an HTML page instead of
+	// proxying, also when the workload has no live upstream. The IP allow list,
+	// basic auth, response headers, and compression still apply. The workload
+	// keeps running.
+	Maintenance bool `protobuf:"varint,21,opt,name=maintenance,proto3" json:"maintenance,omitempty"`
+	// The HTML of the maintenance page: at most 262144 bytes of valid UTF-8,
+	// sent as is (Caddy placeholders are not replaced). Empty: the default page
+	// of Coolify. Only set when `maintenance` is set.
+	MaintenancePage string `protobuf:"bytes,22,opt,name=maintenance_page,json=maintenancePage,proto3" json:"maintenance_page,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *IngressRoute) Reset() {
@@ -6808,6 +6819,20 @@ func (x *IngressRoute) GetStickySessionMaxAgeSeconds() uint32 {
 func (x *IngressRoute) GetStickySessionSecret() string {
 	if x != nil {
 		return x.StickySessionSecret
+	}
+	return ""
+}
+
+func (x *IngressRoute) GetMaintenance() bool {
+	if x != nil {
+		return x.Maintenance
+	}
+	return false
+}
+
+func (x *IngressRoute) GetMaintenancePage() string {
+	if x != nil {
+		return x.MaintenancePage
 	}
 	return ""
 }
@@ -11360,7 +11385,7 @@ const file_control_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vworkload_id\x18\x02 \x01(\tR\n" +
 	"workloadId\x12\x1c\n" +
-	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"\xd9\x06\n" +
+	"\tnamespace\x18\x03 \x01(\tR\tnamespace\"\xa6\a\n" +
 	"\fIngressRoute\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x1f\n" +
 	"\vworkload_id\x18\x02 \x01(\tR\n" +
@@ -11386,7 +11411,9 @@ const file_control_proto_rawDesc = "" +
 	"\bcompress\x18\x11 \x01(\bR\bcompress\x12;\n" +
 	"\x1asticky_session_cookie_name\x18\x12 \x01(\tR\x17stickySessionCookieName\x12B\n" +
 	"\x1esticky_session_max_age_seconds\x18\x13 \x01(\rR\x1astickySessionMaxAgeSeconds\x122\n" +
-	"\x15sticky_session_secret\x18\x14 \x01(\tR\x13stickySessionSecret\"9\n" +
+	"\x15sticky_session_secret\x18\x14 \x01(\tR\x13stickySessionSecret\x12 \n" +
+	"\vmaintenance\x18\x15 \x01(\bR\vmaintenance\x12)\n" +
+	"\x10maintenance_page\x18\x16 \x01(\tR\x0fmaintenancePage\"9\n" +
 	"\rIngressHeader\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\xec\x01\n" +

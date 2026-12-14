@@ -306,6 +306,54 @@ func TestRouteOptionsAreValidatedAndRefusedOnRedirects(t *testing.T) {
 	}
 }
 
+func TestMaintenanceIsRefusedOnRedirects(t *testing.T) {
+	for _, redirect := range []*controlv1.IngressRoute{
+		{Host: "www.a.example.com", RedirectHost: "a.example.com", Maintenance: true},
+		{Host: "www.a.example.com", RedirectHost: "a.example.com", Maintenance: true, MaintenancePage: "<p>x</p>"},
+	} {
+		if err := validateRoutes(request(1, redirect)); err == nil || err.Error() != "An ingress redirect route cannot have proxy options." {
+			t.Fatalf("maintenance redirect: %v", err)
+		}
+	}
+	pageOnly := route("a.example.com", "web", 3000)
+	pageOnly.MaintenancePage = "<p>x</p>"
+	if err := validateRoutes(request(1, pageOnly)); err == nil || err.Error() != "The maintenance page of an ingress route needs maintenance." {
+		t.Fatalf("page without maintenance: %v", err)
+	}
+}
+
+func TestMaintenanceRouteAnswers503WithThePageInsteadOfProxying(t *testing.T) {
+	plain := route("app.example.com", "web", 3000)
+	plain.Maintenance = true
+	plain.Compress = true
+	plain.BasicAuthUsername = "admin"
+	plain.BasicAuthPasswordHash = "$2y$10$" + strings.Repeat("a", 53)
+	plain.AllowedIps = []string{"203.0.113.0/24"}
+	stopped := route("stopped.example.com", "gone", 3000)
+	stopped.Maintenance = true
+	stopped.MaintenancePage = "<h1>Back soon</h1>"
+	config := decode(t, renderCaddyConfig(
+		[]storedRoute{storedRouteOf(plain), storedRouteOf(stopped)},
+		[]liveEndpoint{endpoint("web", "10.240.0.2", "100.64.0.10")}, "10.240.0.2", nil, nil))
+	routes := at(config, "apps", "http", "servers", "ingress", "routes")
+	handle := at(routes, 0, "handle")
+	if got := handlerNames(t, handle); !reflect.DeepEqual(got, []string{"subroute", "authentication", "encode", "static_response"}) {
+		t.Fatalf("handlers %v", got)
+	}
+	response := at(handle, 3)
+	equalJSON(t, at(response, "status_code"), `503`)
+	equalJSON(t, at(response, "headers"), `{"Cache-Control":["no-store"],"Content-Type":["text/html; charset=utf-8"],"Retry-After":["300"]}`)
+	if at(response, "body") != escapePlaceholders(maintenancePage) || !strings.Contains(maintenancePage, "We are doing some maintenance") {
+		t.Fatalf("body %.80q", at(response, "body"))
+	}
+	// No upstream: the maintenance page, not the 503 error.
+	stoppedHandle := at(routes, 1, "handle")
+	if got := handlerNames(t, stoppedHandle); !reflect.DeepEqual(got, []string{"static_response"}) {
+		t.Fatalf("handlers %v", got)
+	}
+	equalJSON(t, at(stoppedHandle, 0, "body"), `"<h1>Back soon</h1>"`)
+}
+
 func handlerNames(t *testing.T, handle any) []string {
 	t.Helper()
 	var names []string

@@ -29,7 +29,7 @@ func roundTrip[M proto.Message](t *testing.T, message M, decoded M) {
 
 func TestNetworkCapabilitiesAreTypedAndVersioned(t *testing.T) {
 	capabilities := NetworkCapabilities[:]
-	if len(capabilities) != 18 {
+	if len(capabilities) != 19 {
 		t.Fatalf("len = %d", len(capabilities))
 	}
 	for capability, want := range map[string]string{
@@ -43,6 +43,7 @@ func TestNetworkCapabilitiesAreTypedAndVersioned(t *testing.T) {
 		CapabilityIngressRoutesV2:        "ingress.routes.v2",
 		CapabilityIngressRouteOptions:    "ingress.route_options.v1",
 		CapabilityIngressStickySessions:  "ingress.sticky_sessions.v1",
+		CapabilityIngressMaintenance:     "ingress.maintenance.v1",
 	} {
 		if capability != want {
 			t.Errorf("%q != %q", capability, want)
