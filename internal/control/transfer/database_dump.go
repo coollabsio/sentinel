@@ -8,7 +8,10 @@ package transfer
 // `database.restore.v1` downloads a dump, checks it, and streams it into the
 // fixed restore command of the engine. `database.import.v1` also accepts a
 // gzip or an uncompressed file, an SQL file for `psql`, `mysql` or
-// `mariadb`, and a download from Flux (`Agent.Download`). A request names the
+// `mariadb`, and a download from Flux (`Agent.Download`).
+// `database.import.host_file.v1` also imports a file on the Node host in
+// place (`host_path`), and inspects the first 1 MiB of such a file
+// (`database.import.inspect`). A request names the
 // engine, the database, the compression, and the format, never a command;
 // the commands read the credentials from the environment and the secret
 // files of the container, so no credential passes through Sentinel.
@@ -21,11 +24,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"time"
 
 	"google.golang.org/grpc"
@@ -328,11 +334,25 @@ func parseFormat(value string) (fileFormat, bool) {
 func (f fileFormat) String() string { return [...]string{"Dump", "Sql"}[f] }
 
 // archiveSource is where the archive comes from: a presigned GetObject URL,
-// or a one-time transfer of Flux.
+// a one-time transfer of Flux, or a file on the Node host.
 type archiveSource struct {
 	url        string
 	transferID string
+	hostPath   string
 }
+
+// restoreMode is the command type of a DatabaseRestoreRequest.
+type restoreMode int
+
+const (
+	// modeRestore is `database.restore.v1`.
+	modeRestore restoreMode = iota
+	// modeImport is `database.import.v1`.
+	modeImport
+	// modeImportHostFile is `database.import.host_file.v1`, which also
+	// accepts `host_path`.
+	modeImportHostFile
+)
 
 // restorePlan is a validated restore or import.
 type restorePlan struct {
@@ -382,18 +402,22 @@ func validateDump(request *controlv1.DatabaseDumpRequest) error {
 }
 
 func validateDatabaseRestore(request *controlv1.DatabaseRestoreRequest) error {
-	_, err := plan(request, false)
+	_, err := plan(request, modeRestore)
 	return err
 }
 
 func validateImport(request *controlv1.DatabaseRestoreRequest) error {
-	_, err := plan(request, true)
+	_, err := plan(request, modeImport)
 	return err
 }
 
-// plan validates a `database.restore.v1` request, or a `database.import.v1`
-// request when imports is set.
-func plan(request *controlv1.DatabaseRestoreRequest, imports bool) (restorePlan, error) {
+func validateHostFileImport(request *controlv1.DatabaseRestoreRequest) error {
+	_, err := plan(request, modeImportHostFile)
+	return err
+}
+
+// plan validates a DatabaseRestoreRequest of the command type mode.
+func plan(request *controlv1.DatabaseRestoreRequest, mode restoreMode) (restorePlan, error) {
 	if !validID(request.GetRestoreId()) {
 		return restorePlan{}, errors.New("The restore ID is invalid.")
 	}
@@ -401,7 +425,9 @@ func plan(request *controlv1.DatabaseRestoreRequest, imports bool) (restorePlan,
 	if err != nil {
 		return restorePlan{}, err
 	}
-	if !validSHA256Hex(request.GetSha256()) {
+	hostPath := request.GetHostPath()
+	// A host file needs no checksum: Sentinel reads it in place.
+	if !(hostPath != "" && request.GetSha256() == "") && !validSHA256Hex(request.GetSha256()) {
 		return restorePlan{}, errors.New("The checksum is invalid.")
 	}
 	c, ok := parseCompression(request.GetCompression())
@@ -412,25 +438,34 @@ func plan(request *controlv1.DatabaseRestoreRequest, imports bool) (restorePlan,
 	if !ok {
 		return restorePlan{}, errors.New("The file format is not supported.")
 	}
+	imports := mode != modeRestore
 	var source archiveSource
 	if imports {
-		hasURL, hasTransfer := request.GetUrl() != "", request.GetTransferId() != ""
+		if hostPath != "" && mode != modeImportHostFile {
+			return restorePlan{}, errors.New("An import from a host path needs database.import.host_file.v1.")
+		}
+		hasURL, hasTransfer, hasHostPath := request.GetUrl() != "", request.GetTransferId() != "", hostPath != ""
 		switch {
-		case hasURL && !hasTransfer:
+		case hasURL && !hasTransfer && !hasHostPath:
 			if !validURL(request.GetUrl()) {
 				return restorePlan{}, errors.New("The download URL is invalid.")
 			}
 			source.url = request.GetUrl()
-		case !hasURL && hasTransfer:
+		case !hasURL && hasTransfer && !hasHostPath:
 			if !validID(request.GetTransferId()) {
 				return restorePlan{}, errors.New("The transfer ID is invalid.")
 			}
 			source.transferID = request.GetTransferId()
+		case !hasURL && !hasTransfer && hasHostPath:
+			if !validHostPath(hostPath) {
+				return restorePlan{}, errors.New("The host path is invalid.")
+			}
+			source.hostPath = hostPath
 		default:
-			return restorePlan{}, errors.New("An import needs a download URL or a transfer, not both.")
+			return restorePlan{}, errors.New("An import needs a download URL, a transfer, or a host path.")
 		}
 	} else {
-		if request.GetTransferId() != "" || c != compressionZstd || f != formatDump {
+		if request.GetTransferId() != "" || hostPath != "" || c != compressionZstd || f != formatDump {
 			return restorePlan{}, errors.New("A restore accepts only a zstd dump from a URL. An import needs database.import.v1.")
 		}
 		if !validURL(request.GetUrl()) {
@@ -543,10 +578,9 @@ func (u *unit) dump(request *controlv1.DatabaseDumpRequest) (*controlv1.VolumeBa
 		})
 }
 
-// restoreDatabase runs `database.restore.v1`, or `database.import.v1` when
-// imports is set.
-func (u *unit) restoreDatabase(request *controlv1.DatabaseRestoreRequest, imports bool) (*controlv1.VolumeRestoreResult, error) {
-	p, err := plan(request, imports)
+// restoreDatabase runs a DatabaseRestoreRequest of the command type mode.
+func (u *unit) restoreDatabase(request *controlv1.DatabaseRestoreRequest, mode restoreMode) (*controlv1.VolumeRestoreResult, error) {
+	p, err := plan(request, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -555,26 +589,160 @@ func (u *unit) restoreDatabase(request *controlv1.DatabaseRestoreRequest, import
 	database := request.GetDatabase()
 	sum := request.GetSha256()
 	archiveBytes := request.GetArchiveBytes()
-	file := filepath.Join(u.node.Root, restoreDirectory, request.GetRestoreId()+".download")
 	identity := fmt.Sprintf("database %s %s %s %s %s %s", container, request.GetEngine(), database, sum, p.compression, p.format)
+	file := filepath.Join(u.node.Root, restoreDirectory, request.GetRestoreId()+".download")
+	if p.source.hostPath != "" {
+		identity += fmt.Sprintf(" host %q", p.source.hostPath)
+		file = filepath.Join(u.node.Root, p.source.hostPath)
+	}
 	return u.startOrPollRestore(request.GetRestoreId(), identity, archiveBytes, func() (restoreRunner, error) {
+		var size uint64
+		if p.source.hostPath != "" {
+			if size, err = statHostFile(file); err != nil {
+				return nil, err
+			}
+			if archiveBytes > 0 && size != archiveBytes {
+				return nil, errFileChanged
+			}
+		}
 		id, err := runningWorkload(podman, container)
 		if err != nil {
 			return nil, err
 		}
+		script, arguments := p.engine.script(true, database)
+		if p.format == formatSQL {
+			script, arguments = p.engine.sqlScript(database)
+		}
+		if p.source.hostPath != "" {
+			// The file stays: it belongs to the user, not to Sentinel.
+			return func(r *restore) error {
+				if err := checkHostFile(file, size, sum, r); err != nil {
+					return err
+				}
+				return apply(podman, id, script, arguments, file, p.compression)
+			}, nil
+		}
 		return func(r *restore) error {
 			err := downloadToFile(p.source, sum, archiveBytes, file, r)
 			if err == nil {
-				script, arguments := p.engine.script(true, database)
-				if p.format == formatSQL {
-					script, arguments = p.engine.sqlScript(database)
-				}
 				err = apply(podman, id, script, arguments, file, p.compression)
 			}
 			_ = os.Remove(file)
 			return err
 		}, nil
 	})
+}
+
+const (
+	// hostPathMaxBytes is the longest host path, PATH_MAX of Linux.
+	hostPathMaxBytes = 4096
+	// inspectHeadBytes is the most that `database.import.inspect` reads.
+	inspectHeadBytes = 1024 * 1024
+)
+
+var errFileChanged = errors.New("The file changed since it was checked. Check it again.")
+
+// validHostPath accepts an absolute, clean path without NUL bytes.
+func validHostPath(path string) bool {
+	return path != "" && len(path) <= hostPathMaxBytes && filepath.IsAbs(path) &&
+		filepath.Clean(path) == path && !strings.ContainsRune(path, 0)
+}
+
+// statHostFile returns the size of the regular file at path, following
+// symlinks.
+func statHostFile(path string) (uint64, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, errors.New("The file does not exist on the server.")
+	}
+	if err != nil {
+		return 0, errors.New("The file could not be read on the server.")
+	}
+	if !info.Mode().IsRegular() {
+		return 0, errors.New("The host path is not a regular file.")
+	}
+	return uint64(info.Size()), nil
+}
+
+// openHostFile opens the regular file at path for reading. O_NONBLOCK keeps
+// a FIFO that replaced the file from blocking the open; the file is checked
+// again after the open.
+func openHostFile(path string) (*os.File, uint64, error) {
+	if _, err := statHostFile(path); err != nil {
+		return nil, 0, err
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, 0, errors.New("The file could not be read on the server.")
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		file.Close()
+		return nil, 0, errors.New("The host path is not a regular file.")
+	}
+	return file, uint64(info.Size()), nil
+}
+
+// checkHostFile reports the host file as transferred and, with a checksum,
+// reads it once to check its size and SHA-256, like a download.
+func checkHostFile(path string, size uint64, sum string, r *restore) error {
+	r.setBytesTotal(size)
+	if sum == "" {
+		r.setBytesDone(size)
+		return nil
+	}
+	file, _, err := openHostFile(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	hasher := sha256.New()
+	var done uint64
+	err = copyChunks(file, func(chunk []byte) error {
+		hasher.Write(chunk)
+		done += uint64(len(chunk))
+		r.setBytesDone(done)
+		return nil
+	})
+	if err != nil {
+		return errors.New("The file could not be read on the server.")
+	}
+	if done != size {
+		return errFileChanged
+	}
+	if hexSum(hasher) != sum {
+		return errors.New("The checksum of the file does not match.")
+	}
+	return nil
+}
+
+func validateImportInspect(request *controlv1.DatabaseImportInspectRequest) error {
+	if !validHostPath(request.GetPath()) {
+		return errors.New("The host path is invalid.")
+	}
+	return nil
+}
+
+// inspectImport returns the size and the first 1 MiB of a regular file on
+// the host, for `database.import.inspect`.
+func (u *unit) inspectImport(request *controlv1.DatabaseImportInspectRequest) (*controlv1.DatabaseImportInspectResult, error) {
+	if err := validateImportInspect(request); err != nil {
+		return nil, err
+	}
+	file, size, err := openHostFile(filepath.Join(u.node.Root, request.GetPath()))
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	if size == 0 {
+		return nil, errors.New("The file is empty.")
+	}
+	head := make([]byte, min(size, inspectHeadBytes))
+	read, err := io.ReadFull(file, head)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil, errors.New("The file could not be read on the server.")
+	}
+	return &controlv1.DatabaseImportInspectResult{SizeBytes: size, Head: head[:read]}, nil
 }
 
 // ensureFreeSpace refuses a download that does not fit with 1 GiB that

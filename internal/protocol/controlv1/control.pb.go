@@ -1019,6 +1019,7 @@ type Command struct {
 	//	*Command_WorkloadTerminal
 	//	*Command_ImageServe
 	//	*Command_ImageFetch
+	//	*Command_DatabaseImportInspect
 	Payload         isCommand_Payload `protobuf_oneof:"payload"`
 	ExpiresAtUnixMs int64             `protobuf:"varint,20,opt,name=expires_at_unix_ms,json=expiresAtUnixMs,proto3" json:"expires_at_unix_ms,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -1387,6 +1388,15 @@ func (x *Command) GetImageFetch() *ImageFetchRequest {
 	return nil
 }
 
+func (x *Command) GetDatabaseImportInspect() *DatabaseImportInspectRequest {
+	if x != nil {
+		if x, ok := x.Payload.(*Command_DatabaseImportInspect); ok {
+			return x.DatabaseImportInspect
+		}
+	}
+	return nil
+}
+
 func (x *Command) GetExpiresAtUnixMs() int64 {
 	if x != nil {
 		return x.ExpiresAtUnixMs
@@ -1530,6 +1540,10 @@ type Command_ImageFetch struct {
 	ImageFetch *ImageFetchRequest `protobuf:"bytes,53,opt,name=image_fetch,json=imageFetch,proto3,oneof"`
 }
 
+type Command_DatabaseImportInspect struct {
+	DatabaseImportInspect *DatabaseImportInspectRequest `protobuf:"bytes,54,opt,name=database_import_inspect,json=databaseImportInspect,proto3,oneof"`
+}
+
 func (*Command_SystemPing) isCommand_Payload() {}
 
 func (*Command_SystemInfo) isCommand_Payload() {}
@@ -1595,6 +1609,8 @@ func (*Command_WorkloadTerminal) isCommand_Payload() {}
 func (*Command_ImageServe) isCommand_Payload() {}
 
 func (*Command_ImageFetch) isCommand_Payload() {}
+
+func (*Command_DatabaseImportInspect) isCommand_Payload() {}
 
 type CommandAccepted struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -1689,6 +1705,7 @@ type CommandResult struct {
 	//	*CommandResult_WorkloadTerminal
 	//	*CommandResult_ImageServe
 	//	*CommandResult_ImageFetch
+	//	*CommandResult_DatabaseImportInspect
 	//	*CommandResult_Error
 	Payload       isCommandResult_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
@@ -2057,6 +2074,15 @@ func (x *CommandResult) GetImageFetch() *ImageFetchResult {
 	return nil
 }
 
+func (x *CommandResult) GetDatabaseImportInspect() *DatabaseImportInspectResult {
+	if x != nil {
+		if x, ok := x.Payload.(*CommandResult_DatabaseImportInspect); ok {
+			return x.DatabaseImportInspect
+		}
+	}
+	return nil
+}
+
 func (x *CommandResult) GetError() *CommandError {
 	if x != nil {
 		if x, ok := x.Payload.(*CommandResult_Error); ok {
@@ -2202,6 +2228,10 @@ type CommandResult_ImageFetch struct {
 	ImageFetch *ImageFetchResult `protobuf:"bytes,53,opt,name=image_fetch,json=imageFetch,proto3,oneof"`
 }
 
+type CommandResult_DatabaseImportInspect struct {
+	DatabaseImportInspect *DatabaseImportInspectResult `protobuf:"bytes,54,opt,name=database_import_inspect,json=databaseImportInspect,proto3,oneof"`
+}
+
 type CommandResult_Error struct {
 	Error *CommandError `protobuf:"bytes,20,opt,name=error,proto3,oneof"`
 }
@@ -2271,6 +2301,8 @@ func (*CommandResult_WorkloadTerminal) isCommandResult_Payload() {}
 func (*CommandResult_ImageServe) isCommandResult_Payload() {}
 
 func (*CommandResult_ImageFetch) isCommandResult_Payload() {}
+
+func (*CommandResult_DatabaseImportInspect) isCommandResult_Payload() {}
 
 func (*CommandResult_Error) isCommandResult_Payload() {}
 
@@ -9266,6 +9298,8 @@ func (x *DatabaseDumpRequest) GetAbort() bool {
 // `database.import.v1` (decision 0034) uses the same message with
 // `compression`, `format`, and `transfer_id`: it imports an uploaded file from
 // Flux or a file in S3. Each compression and format gives a fixed command.
+// `database.import.host_file.v1` also accepts `host_path`: a file on the Node
+// host.
 type DatabaseRestoreRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 1 to 64 ASCII letters, digits or `-`.
@@ -9288,7 +9322,12 @@ type DatabaseRestoreRequest struct {
 	Format string `protobuf:"bytes,9,opt,name=format,proto3" json:"format,omitempty"`
 	// `database.import.v1` only: a transfer of Flux, downloaded with
 	// `Agent.Download`. Then `url` is empty.
-	TransferId    string `protobuf:"bytes,10,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	TransferId string `protobuf:"bytes,10,opt,name=transfer_id,json=transferId,proto3" json:"transfer_id,omitempty"`
+	// `database.import.host_file.v1` only: an absolute, clean path of a
+	// regular file on the Node host. Sentinel imports the file in place and
+	// never deletes it. Then `url` and `transfer_id` are empty, and `sha256`
+	// can be empty (no checksum check).
+	HostPath      string `protobuf:"bytes,11,opt,name=host_path,json=hostPath,proto3" json:"host_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9393,6 +9432,114 @@ func (x *DatabaseRestoreRequest) GetTransferId() string {
 	return ""
 }
 
+func (x *DatabaseRestoreRequest) GetHostPath() string {
+	if x != nil {
+		return x.HostPath
+	}
+	return ""
+}
+
+// `database.import.host_file.v1`: the size and the first 1 MiB of a regular
+// file on the Node host, so Coolify can check a file before an import from
+// `host_path`. Never journaled.
+type DatabaseImportInspectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An absolute, clean path without NUL bytes, at most 4096 bytes.
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseImportInspectRequest) Reset() {
+	*x = DatabaseImportInspectRequest{}
+	mi := &file_control_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseImportInspectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseImportInspectRequest) ProtoMessage() {}
+
+func (x *DatabaseImportInspectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_control_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseImportInspectRequest.ProtoReflect.Descriptor instead.
+func (*DatabaseImportInspectRequest) Descriptor() ([]byte, []int) {
+	return file_control_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *DatabaseImportInspectRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+type DatabaseImportInspectResult struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SizeBytes uint64                 `protobuf:"varint,1,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// The first min(size_bytes, 1 MiB) bytes of the file.
+	Head          []byte `protobuf:"bytes,2,opt,name=head,proto3" json:"head,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DatabaseImportInspectResult) Reset() {
+	*x = DatabaseImportInspectResult{}
+	mi := &file_control_proto_msgTypes[99]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseImportInspectResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseImportInspectResult) ProtoMessage() {}
+
+func (x *DatabaseImportInspectResult) ProtoReflect() protoreflect.Message {
+	mi := &file_control_proto_msgTypes[99]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseImportInspectResult.ProtoReflect.Descriptor instead.
+func (*DatabaseImportInspectResult) Descriptor() ([]byte, []int) {
+	return file_control_proto_rawDescGZIP(), []int{99}
+}
+
+func (x *DatabaseImportInspectResult) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *DatabaseImportInspectResult) GetHead() []byte {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
 type CommandError struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
@@ -9403,7 +9550,7 @@ type CommandError struct {
 
 func (x *CommandError) Reset() {
 	*x = CommandError{}
-	mi := &file_control_proto_msgTypes[98]
+	mi := &file_control_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9415,7 +9562,7 @@ func (x *CommandError) String() string {
 func (*CommandError) ProtoMessage() {}
 
 func (x *CommandError) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[98]
+	mi := &file_control_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9428,7 +9575,7 @@ func (x *CommandError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CommandError.ProtoReflect.Descriptor instead.
 func (*CommandError) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{98}
+	return file_control_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *CommandError) GetCode() string {
@@ -9466,7 +9613,7 @@ type WorkloadExecRequest struct {
 
 func (x *WorkloadExecRequest) Reset() {
 	*x = WorkloadExecRequest{}
-	mi := &file_control_proto_msgTypes[99]
+	mi := &file_control_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9478,7 +9625,7 @@ func (x *WorkloadExecRequest) String() string {
 func (*WorkloadExecRequest) ProtoMessage() {}
 
 func (x *WorkloadExecRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[99]
+	mi := &file_control_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9491,7 +9638,7 @@ func (x *WorkloadExecRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadExecRequest.ProtoReflect.Descriptor instead.
 func (*WorkloadExecRequest) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{99}
+	return file_control_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *WorkloadExecRequest) GetExecId() string {
@@ -9540,7 +9687,7 @@ type WorkloadExecResult struct {
 
 func (x *WorkloadExecResult) Reset() {
 	*x = WorkloadExecResult{}
-	mi := &file_control_proto_msgTypes[100]
+	mi := &file_control_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9552,7 +9699,7 @@ func (x *WorkloadExecResult) String() string {
 func (*WorkloadExecResult) ProtoMessage() {}
 
 func (x *WorkloadExecResult) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[100]
+	mi := &file_control_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9565,7 +9712,7 @@ func (x *WorkloadExecResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadExecResult.ProtoReflect.Descriptor instead.
 func (*WorkloadExecResult) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{100}
+	return file_control_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *WorkloadExecResult) GetState() string {
@@ -9629,7 +9776,7 @@ type WorkloadTerminalRequest struct {
 
 func (x *WorkloadTerminalRequest) Reset() {
 	*x = WorkloadTerminalRequest{}
-	mi := &file_control_proto_msgTypes[101]
+	mi := &file_control_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9641,7 +9788,7 @@ func (x *WorkloadTerminalRequest) String() string {
 func (*WorkloadTerminalRequest) ProtoMessage() {}
 
 func (x *WorkloadTerminalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[101]
+	mi := &file_control_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9654,7 +9801,7 @@ func (x *WorkloadTerminalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadTerminalRequest.ProtoReflect.Descriptor instead.
 func (*WorkloadTerminalRequest) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{101}
+	return file_control_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *WorkloadTerminalRequest) GetSessionId() string {
@@ -9694,7 +9841,7 @@ type WorkloadTerminalResult struct {
 
 func (x *WorkloadTerminalResult) Reset() {
 	*x = WorkloadTerminalResult{}
-	mi := &file_control_proto_msgTypes[102]
+	mi := &file_control_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9706,7 +9853,7 @@ func (x *WorkloadTerminalResult) String() string {
 func (*WorkloadTerminalResult) ProtoMessage() {}
 
 func (x *WorkloadTerminalResult) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[102]
+	mi := &file_control_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9719,7 +9866,7 @@ func (x *WorkloadTerminalResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadTerminalResult.ProtoReflect.Descriptor instead.
 func (*WorkloadTerminalResult) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{102}
+	return file_control_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *WorkloadTerminalResult) GetSessionId() string {
@@ -9747,7 +9894,7 @@ type TerminalInput struct {
 
 func (x *TerminalInput) Reset() {
 	*x = TerminalInput{}
-	mi := &file_control_proto_msgTypes[103]
+	mi := &file_control_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9759,7 +9906,7 @@ func (x *TerminalInput) String() string {
 func (*TerminalInput) ProtoMessage() {}
 
 func (x *TerminalInput) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[103]
+	mi := &file_control_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9772,7 +9919,7 @@ func (x *TerminalInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
 func (*TerminalInput) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{103}
+	return file_control_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *TerminalInput) GetSessionId() string {
@@ -9884,7 +10031,7 @@ type TerminalSize struct {
 
 func (x *TerminalSize) Reset() {
 	*x = TerminalSize{}
-	mi := &file_control_proto_msgTypes[104]
+	mi := &file_control_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9896,7 +10043,7 @@ func (x *TerminalSize) String() string {
 func (*TerminalSize) ProtoMessage() {}
 
 func (x *TerminalSize) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[104]
+	mi := &file_control_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9909,7 +10056,7 @@ func (x *TerminalSize) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalSize.ProtoReflect.Descriptor instead.
 func (*TerminalSize) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{104}
+	return file_control_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *TerminalSize) GetCols() uint32 {
@@ -9941,7 +10088,7 @@ type TerminalOutput struct {
 
 func (x *TerminalOutput) Reset() {
 	*x = TerminalOutput{}
-	mi := &file_control_proto_msgTypes[105]
+	mi := &file_control_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9953,7 +10100,7 @@ func (x *TerminalOutput) String() string {
 func (*TerminalOutput) ProtoMessage() {}
 
 func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[105]
+	mi := &file_control_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9966,7 +10113,7 @@ func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutput.ProtoReflect.Descriptor instead.
 func (*TerminalOutput) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{105}
+	return file_control_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *TerminalOutput) GetSessionId() string {
@@ -10030,7 +10177,7 @@ type TerminalExit struct {
 
 func (x *TerminalExit) Reset() {
 	*x = TerminalExit{}
-	mi := &file_control_proto_msgTypes[106]
+	mi := &file_control_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10042,7 +10189,7 @@ func (x *TerminalExit) String() string {
 func (*TerminalExit) ProtoMessage() {}
 
 func (x *TerminalExit) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[106]
+	mi := &file_control_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10055,7 +10202,7 @@ func (x *TerminalExit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalExit.ProtoReflect.Descriptor instead.
 func (*TerminalExit) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{106}
+	return file_control_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *TerminalExit) GetExitCode() int32 {
@@ -10099,7 +10246,7 @@ type WorkloadReconcileRequest struct {
 
 func (x *WorkloadReconcileRequest) Reset() {
 	*x = WorkloadReconcileRequest{}
-	mi := &file_control_proto_msgTypes[107]
+	mi := &file_control_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10111,7 +10258,7 @@ func (x *WorkloadReconcileRequest) String() string {
 func (*WorkloadReconcileRequest) ProtoMessage() {}
 
 func (x *WorkloadReconcileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[107]
+	mi := &file_control_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10124,7 +10271,7 @@ func (x *WorkloadReconcileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadReconcileRequest.ProtoReflect.Descriptor instead.
 func (*WorkloadReconcileRequest) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{107}
+	return file_control_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *WorkloadReconcileRequest) GetGeneration() uint64 {
@@ -10214,7 +10361,7 @@ type WorkloadSetEntry struct {
 
 func (x *WorkloadSetEntry) Reset() {
 	*x = WorkloadSetEntry{}
-	mi := &file_control_proto_msgTypes[108]
+	mi := &file_control_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10226,7 +10373,7 @@ func (x *WorkloadSetEntry) String() string {
 func (*WorkloadSetEntry) ProtoMessage() {}
 
 func (x *WorkloadSetEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[108]
+	mi := &file_control_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10239,7 +10386,7 @@ func (x *WorkloadSetEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadSetEntry.ProtoReflect.Descriptor instead.
 func (*WorkloadSetEntry) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{108}
+	return file_control_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *WorkloadSetEntry) GetWorkloadId() string {
@@ -10349,7 +10496,7 @@ type WorkloadPublishedPort struct {
 
 func (x *WorkloadPublishedPort) Reset() {
 	*x = WorkloadPublishedPort{}
-	mi := &file_control_proto_msgTypes[109]
+	mi := &file_control_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10361,7 +10508,7 @@ func (x *WorkloadPublishedPort) String() string {
 func (*WorkloadPublishedPort) ProtoMessage() {}
 
 func (x *WorkloadPublishedPort) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[109]
+	mi := &file_control_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10374,7 +10521,7 @@ func (x *WorkloadPublishedPort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadPublishedPort.ProtoReflect.Descriptor instead.
 func (*WorkloadPublishedPort) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{109}
+	return file_control_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *WorkloadPublishedPort) GetProtocol() string {
@@ -10422,7 +10569,7 @@ type WorkloadReconcileResult struct {
 
 func (x *WorkloadReconcileResult) Reset() {
 	*x = WorkloadReconcileResult{}
-	mi := &file_control_proto_msgTypes[110]
+	mi := &file_control_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10434,7 +10581,7 @@ func (x *WorkloadReconcileResult) String() string {
 func (*WorkloadReconcileResult) ProtoMessage() {}
 
 func (x *WorkloadReconcileResult) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[110]
+	mi := &file_control_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10447,7 +10594,7 @@ func (x *WorkloadReconcileResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadReconcileResult.ProtoReflect.Descriptor instead.
 func (*WorkloadReconcileResult) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{110}
+	return file_control_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *WorkloadReconcileResult) GetGeneration() uint64 {
@@ -10502,7 +10649,7 @@ type WorkloadStatus struct {
 
 func (x *WorkloadStatus) Reset() {
 	*x = WorkloadStatus{}
-	mi := &file_control_proto_msgTypes[111]
+	mi := &file_control_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10514,7 +10661,7 @@ func (x *WorkloadStatus) String() string {
 func (*WorkloadStatus) ProtoMessage() {}
 
 func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[111]
+	mi := &file_control_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10527,7 +10674,7 @@ func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadStatus.ProtoReflect.Descriptor instead.
 func (*WorkloadStatus) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{111}
+	return file_control_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *WorkloadStatus) GetEventId() string {
@@ -10624,7 +10771,7 @@ type StoredWorkloadSet struct {
 
 func (x *StoredWorkloadSet) Reset() {
 	*x = StoredWorkloadSet{}
-	mi := &file_control_proto_msgTypes[112]
+	mi := &file_control_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10636,7 +10783,7 @@ func (x *StoredWorkloadSet) String() string {
 func (*StoredWorkloadSet) ProtoMessage() {}
 
 func (x *StoredWorkloadSet) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[112]
+	mi := &file_control_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10649,7 +10796,7 @@ func (x *StoredWorkloadSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoredWorkloadSet.ProtoReflect.Descriptor instead.
 func (*StoredWorkloadSet) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{112}
+	return file_control_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *StoredWorkloadSet) GetGeneration() uint64 {
@@ -10717,7 +10864,7 @@ type StoredWorkloadEntry struct {
 
 func (x *StoredWorkloadEntry) Reset() {
 	*x = StoredWorkloadEntry{}
-	mi := &file_control_proto_msgTypes[113]
+	mi := &file_control_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10729,7 +10876,7 @@ func (x *StoredWorkloadEntry) String() string {
 func (*StoredWorkloadEntry) ProtoMessage() {}
 
 func (x *StoredWorkloadEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_control_proto_msgTypes[113]
+	mi := &file_control_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10742,7 +10889,7 @@ func (x *StoredWorkloadEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoredWorkloadEntry.ProtoReflect.Descriptor instead.
 func (*StoredWorkloadEntry) Descriptor() ([]byte, []int) {
-	return file_control_proto_rawDescGZIP(), []int{113}
+	return file_control_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *StoredWorkloadEntry) GetEntry() *WorkloadSetEntry {
@@ -10871,7 +11018,7 @@ const file_control_proto_rawDesc = "" +
 	"\x10protocol_version\x18\x02 \x01(\rR\x0fprotocolVersion\x12<\n" +
 	"\x1aheartbeat_interval_seconds\x18\x03 \x01(\rR\x18heartbeatIntervalSeconds\x123\n" +
 	"\x15accepted_capabilities\x18\x04 \x03(\tR\x14acceptedCapabilities\x12-\n" +
-	"\x13server_time_unix_ms\x18\x05 \x01(\x03R\x10serverTimeUnixMs\"\xc6\x1a\n" +
+	"\x13server_time_unix_ms\x18\x05 \x01(\x03R\x10serverTimeUnixMs\"\xbb\x1b\n" +
 	"\aCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12!\n" +
@@ -10918,14 +11065,15 @@ const file_control_proto_rawDesc = "" +
 	"\vimage_serve\x184 \x01(\v2..coolify.sentinel.control.v1.ImageServeRequestH\x00R\n" +
 	"imageServe\x12Q\n" +
 	"\vimage_fetch\x185 \x01(\v2..coolify.sentinel.control.v1.ImageFetchRequestH\x00R\n" +
-	"imageFetch\x12+\n" +
+	"imageFetch\x12s\n" +
+	"\x17database_import_inspect\x186 \x01(\v29.coolify.sentinel.control.v1.DatabaseImportInspectRequestH\x00R\x15databaseImportInspect\x12+\n" +
 	"\x12expires_at_unix_ms\x18\x14 \x01(\x03R\x0fexpiresAtUnixMsB\t\n" +
 	"\apayloadJ\x04\b\x05\x10\n" +
 	"J\x04\b\x17\x10\x18J\x04\b\x1f\x10 J\x04\b#\x10$R\x1ccorrosion_endpoint_reconcileR\x12registry_reconcileR\x10registry_inspect\"_\n" +
 	"\x0fCommandAccepted\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12-\n" +
-	"\x13accepted_at_unix_ms\x18\x02 \x01(\x03R\x10acceptedAtUnixMs\"\xd4\x1a\n" +
+	"\x13accepted_at_unix_ms\x18\x02 \x01(\x03R\x10acceptedAtUnixMs\"\xc8\x1b\n" +
 	"\rCommandResult\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1d\n" +
 	"\n" +
@@ -10972,7 +11120,8 @@ const file_control_proto_rawDesc = "" +
 	"\vimage_serve\x184 \x01(\v2-.coolify.sentinel.control.v1.ImageServeResultH\x00R\n" +
 	"imageServe\x12P\n" +
 	"\vimage_fetch\x185 \x01(\v2-.coolify.sentinel.control.v1.ImageFetchResultH\x00R\n" +
-	"imageFetch\x12A\n" +
+	"imageFetch\x12r\n" +
+	"\x17database_import_inspect\x186 \x01(\v28.coolify.sentinel.control.v1.DatabaseImportInspectResultH\x00R\x15databaseImportInspect\x12A\n" +
 	"\x05error\x18\x14 \x01(\v2).coolify.sentinel.control.v1.CommandErrorH\x00R\x05errorB\t\n" +
 	"\apayloadJ\x04\b\x05\x10\n" +
 	"J\x04\b\x17\x10\x18J\x04\b\x1f\x10 J\x04\b#\x10$R\x1ccorrosion_endpoint_reconcileR\x12registry_reconcileR\x10registry_inspect\"%\n" +
@@ -11634,7 +11783,7 @@ const file_control_proto_rawDesc = "" +
 	"\x06engine\x18\x03 \x01(\tR\x06engine\x12\x1a\n" +
 	"\bdatabase\x18\x04 \x01(\tR\bdatabase\x12M\n" +
 	"\tpart_urls\x18\x05 \x03(\v20.coolify.sentinel.control.v1.VolumeBackupPartUrlR\bpartUrls\x12\x14\n" +
-	"\x05abort\x18\x06 \x01(\bR\x05abort\"\xbc\x02\n" +
+	"\x05abort\x18\x06 \x01(\bR\x05abort\"\xd9\x02\n" +
 	"\x16DatabaseRestoreRequest\x12\x1d\n" +
 	"\n" +
 	"restore_id\x18\x01 \x01(\tR\trestoreId\x12%\n" +
@@ -11648,7 +11797,14 @@ const file_control_proto_rawDesc = "" +
 	"\x06format\x18\t \x01(\tR\x06format\x12\x1f\n" +
 	"\vtransfer_id\x18\n" +
 	" \x01(\tR\n" +
-	"transferId\"<\n" +
+	"transferId\x12\x1b\n" +
+	"\thost_path\x18\v \x01(\tR\bhostPath\"2\n" +
+	"\x1cDatabaseImportInspectRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"P\n" +
+	"\x1bDatabaseImportInspectResult\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x01 \x01(\x04R\tsizeBytes\x12\x12\n" +
+	"\x04head\x18\x02 \x01(\fR\x04head\"<\n" +
 	"\fCommandError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"\x89\x01\n" +
@@ -11824,132 +11980,134 @@ func file_control_proto_rawDescGZIP() []byte {
 }
 
 var file_control_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_control_proto_msgTypes = make([]protoimpl.MessageInfo, 119)
+var file_control_proto_msgTypes = make([]protoimpl.MessageInfo, 121)
 var file_control_proto_goTypes = []any{
-	(CommandStatus)(0),                  // 0: coolify.sentinel.control.v1.CommandStatus
-	(WorkloadLifecycleAction)(0),        // 1: coolify.sentinel.control.v1.WorkloadLifecycleAction
-	(LogSource)(0),                      // 2: coolify.sentinel.control.v1.LogSource
-	(WorkloadDesiredState)(0),           // 3: coolify.sentinel.control.v1.WorkloadDesiredState
-	(WorkloadStatusValue)(0),            // 4: coolify.sentinel.control.v1.WorkloadStatusValue
-	(*DownloadRequest)(nil),             // 5: coolify.sentinel.control.v1.DownloadRequest
-	(*DownloadChunk)(nil),               // 6: coolify.sentinel.control.v1.DownloadChunk
-	(*AgentMessage)(nil),                // 7: coolify.sentinel.control.v1.AgentMessage
-	(*ControlMessage)(nil),              // 8: coolify.sentinel.control.v1.ControlMessage
-	(*Hello)(nil),                       // 9: coolify.sentinel.control.v1.Hello
-	(*Heartbeat)(nil),                   // 10: coolify.sentinel.control.v1.Heartbeat
-	(*RuntimeChanged)(nil),              // 11: coolify.sentinel.control.v1.RuntimeChanged
-	(*Welcome)(nil),                     // 12: coolify.sentinel.control.v1.Welcome
-	(*Command)(nil),                     // 13: coolify.sentinel.control.v1.Command
-	(*CommandAccepted)(nil),             // 14: coolify.sentinel.control.v1.CommandAccepted
-	(*CommandResult)(nil),               // 15: coolify.sentinel.control.v1.CommandResult
-	(*EventAck)(nil),                    // 16: coolify.sentinel.control.v1.EventAck
-	(*ShutdownHint)(nil),                // 17: coolify.sentinel.control.v1.ShutdownHint
-	(*SystemPingRequest)(nil),           // 18: coolify.sentinel.control.v1.SystemPingRequest
-	(*SystemPingResult)(nil),            // 19: coolify.sentinel.control.v1.SystemPingResult
-	(*SystemInfoRequest)(nil),           // 20: coolify.sentinel.control.v1.SystemInfoRequest
-	(*SystemInfoResult)(nil),            // 21: coolify.sentinel.control.v1.SystemInfoResult
-	(*IngressCertificateStatus)(nil),    // 22: coolify.sentinel.control.v1.IngressCertificateStatus
-	(*ContainerListRequest)(nil),        // 23: coolify.sentinel.control.v1.ContainerListRequest
-	(*ContainerListResult)(nil),         // 24: coolify.sentinel.control.v1.ContainerListResult
-	(*VolumeObservation)(nil),           // 25: coolify.sentinel.control.v1.VolumeObservation
-	(*ContainerObservation)(nil),        // 26: coolify.sentinel.control.v1.ContainerObservation
-	(*ContainerPort)(nil),               // 27: coolify.sentinel.control.v1.ContainerPort
-	(*WorkloadDeployRequest)(nil),       // 28: coolify.sentinel.control.v1.WorkloadDeployRequest
-	(*WorkloadHost)(nil),                // 29: coolify.sentinel.control.v1.WorkloadHost
-	(*WorkloadSysctl)(nil),              // 30: coolify.sentinel.control.v1.WorkloadSysctl
-	(*WorkloadUlimit)(nil),              // 31: coolify.sentinel.control.v1.WorkloadUlimit
-	(*WorkloadTmpfs)(nil),               // 32: coolify.sentinel.control.v1.WorkloadTmpfs
-	(*WorkloadFile)(nil),                // 33: coolify.sentinel.control.v1.WorkloadFile
-	(*WorkloadSecret)(nil),              // 34: coolify.sentinel.control.v1.WorkloadSecret
-	(*WorkloadHealthCheck)(nil),         // 35: coolify.sentinel.control.v1.WorkloadHealthCheck
-	(*WorkloadVolumeMount)(nil),         // 36: coolify.sentinel.control.v1.WorkloadVolumeMount
-	(*WorkloadEnvironmentVariable)(nil), // 37: coolify.sentinel.control.v1.WorkloadEnvironmentVariable
-	(*WorkloadLabel)(nil),               // 38: coolify.sentinel.control.v1.WorkloadLabel
-	(*WorkloadDeployResult)(nil),        // 39: coolify.sentinel.control.v1.WorkloadDeployResult
-	(*WorkloadLifecycleRequest)(nil),    // 40: coolify.sentinel.control.v1.WorkloadLifecycleRequest
-	(*WorkloadLifecycleResult)(nil),     // 41: coolify.sentinel.control.v1.WorkloadLifecycleResult
-	(*WireguardKeyEnsureRequest)(nil),   // 42: coolify.sentinel.control.v1.WireguardKeyEnsureRequest
-	(*WireguardKeyEnsureResult)(nil),    // 43: coolify.sentinel.control.v1.WireguardKeyEnsureResult
-	(*ClusterLeaveRequest)(nil),         // 44: coolify.sentinel.control.v1.ClusterLeaveRequest
-	(*ClusterLeaveResult)(nil),          // 45: coolify.sentinel.control.v1.ClusterLeaveResult
-	(*WireguardInspectRequest)(nil),     // 46: coolify.sentinel.control.v1.WireguardInspectRequest
-	(*WireguardPeer)(nil),               // 47: coolify.sentinel.control.v1.WireguardPeer
-	(*WireguardPeerState)(nil),          // 48: coolify.sentinel.control.v1.WireguardPeerState
-	(*WireguardInspectResult)(nil),      // 49: coolify.sentinel.control.v1.WireguardInspectResult
-	(*WireguardReconcileRequest)(nil),   // 50: coolify.sentinel.control.v1.WireguardReconcileRequest
-	(*WireguardReconcileResult)(nil),    // 51: coolify.sentinel.control.v1.WireguardReconcileResult
-	(*FirewallInspectRequest)(nil),      // 52: coolify.sentinel.control.v1.FirewallInspectRequest
-	(*FirewallInspectResult)(nil),       // 53: coolify.sentinel.control.v1.FirewallInspectResult
-	(*FirewallRule)(nil),                // 54: coolify.sentinel.control.v1.FirewallRule
-	(*FirewallIngressRule)(nil),         // 55: coolify.sentinel.control.v1.FirewallIngressRule
-	(*FirewallStackRule)(nil),           // 56: coolify.sentinel.control.v1.FirewallStackRule
-	(*FirewallPublishedPort)(nil),       // 57: coolify.sentinel.control.v1.FirewallPublishedPort
-	(*FirewallReconcileRequest)(nil),    // 58: coolify.sentinel.control.v1.FirewallReconcileRequest
-	(*FirewallReconcileResult)(nil),     // 59: coolify.sentinel.control.v1.FirewallReconcileResult
-	(*CorrosionInspectRequest)(nil),     // 60: coolify.sentinel.control.v1.CorrosionInspectRequest
-	(*CorrosionInspectResult)(nil),      // 61: coolify.sentinel.control.v1.CorrosionInspectResult
-	(*CorrosionReconcileRequest)(nil),   // 62: coolify.sentinel.control.v1.CorrosionReconcileRequest
-	(*CorrosionReconcileResult)(nil),    // 63: coolify.sentinel.control.v1.CorrosionReconcileResult
-	(*LogsReadRequest)(nil),             // 64: coolify.sentinel.control.v1.LogsReadRequest
-	(*LogEvent)(nil),                    // 65: coolify.sentinel.control.v1.LogEvent
-	(*LogsReadResult)(nil),              // 66: coolify.sentinel.control.v1.LogsReadResult
-	(*ContainerLogsRequest)(nil),        // 67: coolify.sentinel.control.v1.ContainerLogsRequest
-	(*ContainerLogsResult)(nil),         // 68: coolify.sentinel.control.v1.ContainerLogsResult
-	(*TrustBundleUpdateRequest)(nil),    // 69: coolify.sentinel.control.v1.TrustBundleUpdateRequest
-	(*TrustBundleUpdateResult)(nil),     // 70: coolify.sentinel.control.v1.TrustBundleUpdateResult
-	(*IngressReconcileRequest)(nil),     // 71: coolify.sentinel.control.v1.IngressReconcileRequest
-	(*WorkloadName)(nil),                // 72: coolify.sentinel.control.v1.WorkloadName
-	(*IngressRoute)(nil),                // 73: coolify.sentinel.control.v1.IngressRoute
-	(*IngressHeader)(nil),               // 74: coolify.sentinel.control.v1.IngressHeader
-	(*IngressReconcileResult)(nil),      // 75: coolify.sentinel.control.v1.IngressReconcileResult
-	(*ImageBuildRequest)(nil),           // 76: coolify.sentinel.control.v1.ImageBuildRequest
-	(*ImageBuildResult)(nil),            // 77: coolify.sentinel.control.v1.ImageBuildResult
-	(*ImageLoadRequest)(nil),            // 78: coolify.sentinel.control.v1.ImageLoadRequest
-	(*ImageLoadResult)(nil),             // 79: coolify.sentinel.control.v1.ImageLoadResult
-	(*ImageServeRequest)(nil),           // 80: coolify.sentinel.control.v1.ImageServeRequest
-	(*ImageServeResult)(nil),            // 81: coolify.sentinel.control.v1.ImageServeResult
-	(*ImageFetchRequest)(nil),           // 82: coolify.sentinel.control.v1.ImageFetchRequest
-	(*ImageFetchResult)(nil),            // 83: coolify.sentinel.control.v1.ImageFetchResult
-	(*ImagePruneRequest)(nil),           // 84: coolify.sentinel.control.v1.ImagePruneRequest
-	(*ImagePruneResult)(nil),            // 85: coolify.sentinel.control.v1.ImagePruneResult
-	(*BuilderReconcileRequest)(nil),     // 86: coolify.sentinel.control.v1.BuilderReconcileRequest
-	(*BuilderReconcileResult)(nil),      // 87: coolify.sentinel.control.v1.BuilderReconcileResult
-	(*VolumeDeleteRequest)(nil),         // 88: coolify.sentinel.control.v1.VolumeDeleteRequest
-	(*VolumeDeleteResult)(nil),          // 89: coolify.sentinel.control.v1.VolumeDeleteResult
-	(*VolumeServeRequest)(nil),          // 90: coolify.sentinel.control.v1.VolumeServeRequest
-	(*VolumeServeResult)(nil),           // 91: coolify.sentinel.control.v1.VolumeServeResult
-	(*VolumeUsage)(nil),                 // 92: coolify.sentinel.control.v1.VolumeUsage
-	(*VolumeReceiveRequest)(nil),        // 93: coolify.sentinel.control.v1.VolumeReceiveRequest
-	(*VolumeReceiveResult)(nil),         // 94: coolify.sentinel.control.v1.VolumeReceiveResult
-	(*VolumeBackupRequest)(nil),         // 95: coolify.sentinel.control.v1.VolumeBackupRequest
-	(*VolumeBackupPartUrl)(nil),         // 96: coolify.sentinel.control.v1.VolumeBackupPartUrl
-	(*VolumeBackupPart)(nil),            // 97: coolify.sentinel.control.v1.VolumeBackupPart
-	(*VolumeBackupResult)(nil),          // 98: coolify.sentinel.control.v1.VolumeBackupResult
-	(*VolumeRestoreRequest)(nil),        // 99: coolify.sentinel.control.v1.VolumeRestoreRequest
-	(*VolumeRestoreResult)(nil),         // 100: coolify.sentinel.control.v1.VolumeRestoreResult
-	(*DatabaseDumpRequest)(nil),         // 101: coolify.sentinel.control.v1.DatabaseDumpRequest
-	(*DatabaseRestoreRequest)(nil),      // 102: coolify.sentinel.control.v1.DatabaseRestoreRequest
-	(*CommandError)(nil),                // 103: coolify.sentinel.control.v1.CommandError
-	(*WorkloadExecRequest)(nil),         // 104: coolify.sentinel.control.v1.WorkloadExecRequest
-	(*WorkloadExecResult)(nil),          // 105: coolify.sentinel.control.v1.WorkloadExecResult
-	(*WorkloadTerminalRequest)(nil),     // 106: coolify.sentinel.control.v1.WorkloadTerminalRequest
-	(*WorkloadTerminalResult)(nil),      // 107: coolify.sentinel.control.v1.WorkloadTerminalResult
-	(*TerminalInput)(nil),               // 108: coolify.sentinel.control.v1.TerminalInput
-	(*TerminalSize)(nil),                // 109: coolify.sentinel.control.v1.TerminalSize
-	(*TerminalOutput)(nil),              // 110: coolify.sentinel.control.v1.TerminalOutput
-	(*TerminalExit)(nil),                // 111: coolify.sentinel.control.v1.TerminalExit
-	(*WorkloadReconcileRequest)(nil),    // 112: coolify.sentinel.control.v1.WorkloadReconcileRequest
-	(*WorkloadSetEntry)(nil),            // 113: coolify.sentinel.control.v1.WorkloadSetEntry
-	(*WorkloadPublishedPort)(nil),       // 114: coolify.sentinel.control.v1.WorkloadPublishedPort
-	(*WorkloadReconcileResult)(nil),     // 115: coolify.sentinel.control.v1.WorkloadReconcileResult
-	(*WorkloadStatus)(nil),              // 116: coolify.sentinel.control.v1.WorkloadStatus
-	(*StoredWorkloadSet)(nil),           // 117: coolify.sentinel.control.v1.StoredWorkloadSet
-	(*StoredWorkloadEntry)(nil),         // 118: coolify.sentinel.control.v1.StoredWorkloadEntry
-	nil,                                 // 119: coolify.sentinel.control.v1.VolumeObservation.LabelsEntry
-	nil,                                 // 120: coolify.sentinel.control.v1.ContainerObservation.LabelsEntry
-	nil,                                 // 121: coolify.sentinel.control.v1.LogEvent.FieldsEntry
-	nil,                                 // 122: coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
-	nil,                                 // 123: coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
+	(CommandStatus)(0),                   // 0: coolify.sentinel.control.v1.CommandStatus
+	(WorkloadLifecycleAction)(0),         // 1: coolify.sentinel.control.v1.WorkloadLifecycleAction
+	(LogSource)(0),                       // 2: coolify.sentinel.control.v1.LogSource
+	(WorkloadDesiredState)(0),            // 3: coolify.sentinel.control.v1.WorkloadDesiredState
+	(WorkloadStatusValue)(0),             // 4: coolify.sentinel.control.v1.WorkloadStatusValue
+	(*DownloadRequest)(nil),              // 5: coolify.sentinel.control.v1.DownloadRequest
+	(*DownloadChunk)(nil),                // 6: coolify.sentinel.control.v1.DownloadChunk
+	(*AgentMessage)(nil),                 // 7: coolify.sentinel.control.v1.AgentMessage
+	(*ControlMessage)(nil),               // 8: coolify.sentinel.control.v1.ControlMessage
+	(*Hello)(nil),                        // 9: coolify.sentinel.control.v1.Hello
+	(*Heartbeat)(nil),                    // 10: coolify.sentinel.control.v1.Heartbeat
+	(*RuntimeChanged)(nil),               // 11: coolify.sentinel.control.v1.RuntimeChanged
+	(*Welcome)(nil),                      // 12: coolify.sentinel.control.v1.Welcome
+	(*Command)(nil),                      // 13: coolify.sentinel.control.v1.Command
+	(*CommandAccepted)(nil),              // 14: coolify.sentinel.control.v1.CommandAccepted
+	(*CommandResult)(nil),                // 15: coolify.sentinel.control.v1.CommandResult
+	(*EventAck)(nil),                     // 16: coolify.sentinel.control.v1.EventAck
+	(*ShutdownHint)(nil),                 // 17: coolify.sentinel.control.v1.ShutdownHint
+	(*SystemPingRequest)(nil),            // 18: coolify.sentinel.control.v1.SystemPingRequest
+	(*SystemPingResult)(nil),             // 19: coolify.sentinel.control.v1.SystemPingResult
+	(*SystemInfoRequest)(nil),            // 20: coolify.sentinel.control.v1.SystemInfoRequest
+	(*SystemInfoResult)(nil),             // 21: coolify.sentinel.control.v1.SystemInfoResult
+	(*IngressCertificateStatus)(nil),     // 22: coolify.sentinel.control.v1.IngressCertificateStatus
+	(*ContainerListRequest)(nil),         // 23: coolify.sentinel.control.v1.ContainerListRequest
+	(*ContainerListResult)(nil),          // 24: coolify.sentinel.control.v1.ContainerListResult
+	(*VolumeObservation)(nil),            // 25: coolify.sentinel.control.v1.VolumeObservation
+	(*ContainerObservation)(nil),         // 26: coolify.sentinel.control.v1.ContainerObservation
+	(*ContainerPort)(nil),                // 27: coolify.sentinel.control.v1.ContainerPort
+	(*WorkloadDeployRequest)(nil),        // 28: coolify.sentinel.control.v1.WorkloadDeployRequest
+	(*WorkloadHost)(nil),                 // 29: coolify.sentinel.control.v1.WorkloadHost
+	(*WorkloadSysctl)(nil),               // 30: coolify.sentinel.control.v1.WorkloadSysctl
+	(*WorkloadUlimit)(nil),               // 31: coolify.sentinel.control.v1.WorkloadUlimit
+	(*WorkloadTmpfs)(nil),                // 32: coolify.sentinel.control.v1.WorkloadTmpfs
+	(*WorkloadFile)(nil),                 // 33: coolify.sentinel.control.v1.WorkloadFile
+	(*WorkloadSecret)(nil),               // 34: coolify.sentinel.control.v1.WorkloadSecret
+	(*WorkloadHealthCheck)(nil),          // 35: coolify.sentinel.control.v1.WorkloadHealthCheck
+	(*WorkloadVolumeMount)(nil),          // 36: coolify.sentinel.control.v1.WorkloadVolumeMount
+	(*WorkloadEnvironmentVariable)(nil),  // 37: coolify.sentinel.control.v1.WorkloadEnvironmentVariable
+	(*WorkloadLabel)(nil),                // 38: coolify.sentinel.control.v1.WorkloadLabel
+	(*WorkloadDeployResult)(nil),         // 39: coolify.sentinel.control.v1.WorkloadDeployResult
+	(*WorkloadLifecycleRequest)(nil),     // 40: coolify.sentinel.control.v1.WorkloadLifecycleRequest
+	(*WorkloadLifecycleResult)(nil),      // 41: coolify.sentinel.control.v1.WorkloadLifecycleResult
+	(*WireguardKeyEnsureRequest)(nil),    // 42: coolify.sentinel.control.v1.WireguardKeyEnsureRequest
+	(*WireguardKeyEnsureResult)(nil),     // 43: coolify.sentinel.control.v1.WireguardKeyEnsureResult
+	(*ClusterLeaveRequest)(nil),          // 44: coolify.sentinel.control.v1.ClusterLeaveRequest
+	(*ClusterLeaveResult)(nil),           // 45: coolify.sentinel.control.v1.ClusterLeaveResult
+	(*WireguardInspectRequest)(nil),      // 46: coolify.sentinel.control.v1.WireguardInspectRequest
+	(*WireguardPeer)(nil),                // 47: coolify.sentinel.control.v1.WireguardPeer
+	(*WireguardPeerState)(nil),           // 48: coolify.sentinel.control.v1.WireguardPeerState
+	(*WireguardInspectResult)(nil),       // 49: coolify.sentinel.control.v1.WireguardInspectResult
+	(*WireguardReconcileRequest)(nil),    // 50: coolify.sentinel.control.v1.WireguardReconcileRequest
+	(*WireguardReconcileResult)(nil),     // 51: coolify.sentinel.control.v1.WireguardReconcileResult
+	(*FirewallInspectRequest)(nil),       // 52: coolify.sentinel.control.v1.FirewallInspectRequest
+	(*FirewallInspectResult)(nil),        // 53: coolify.sentinel.control.v1.FirewallInspectResult
+	(*FirewallRule)(nil),                 // 54: coolify.sentinel.control.v1.FirewallRule
+	(*FirewallIngressRule)(nil),          // 55: coolify.sentinel.control.v1.FirewallIngressRule
+	(*FirewallStackRule)(nil),            // 56: coolify.sentinel.control.v1.FirewallStackRule
+	(*FirewallPublishedPort)(nil),        // 57: coolify.sentinel.control.v1.FirewallPublishedPort
+	(*FirewallReconcileRequest)(nil),     // 58: coolify.sentinel.control.v1.FirewallReconcileRequest
+	(*FirewallReconcileResult)(nil),      // 59: coolify.sentinel.control.v1.FirewallReconcileResult
+	(*CorrosionInspectRequest)(nil),      // 60: coolify.sentinel.control.v1.CorrosionInspectRequest
+	(*CorrosionInspectResult)(nil),       // 61: coolify.sentinel.control.v1.CorrosionInspectResult
+	(*CorrosionReconcileRequest)(nil),    // 62: coolify.sentinel.control.v1.CorrosionReconcileRequest
+	(*CorrosionReconcileResult)(nil),     // 63: coolify.sentinel.control.v1.CorrosionReconcileResult
+	(*LogsReadRequest)(nil),              // 64: coolify.sentinel.control.v1.LogsReadRequest
+	(*LogEvent)(nil),                     // 65: coolify.sentinel.control.v1.LogEvent
+	(*LogsReadResult)(nil),               // 66: coolify.sentinel.control.v1.LogsReadResult
+	(*ContainerLogsRequest)(nil),         // 67: coolify.sentinel.control.v1.ContainerLogsRequest
+	(*ContainerLogsResult)(nil),          // 68: coolify.sentinel.control.v1.ContainerLogsResult
+	(*TrustBundleUpdateRequest)(nil),     // 69: coolify.sentinel.control.v1.TrustBundleUpdateRequest
+	(*TrustBundleUpdateResult)(nil),      // 70: coolify.sentinel.control.v1.TrustBundleUpdateResult
+	(*IngressReconcileRequest)(nil),      // 71: coolify.sentinel.control.v1.IngressReconcileRequest
+	(*WorkloadName)(nil),                 // 72: coolify.sentinel.control.v1.WorkloadName
+	(*IngressRoute)(nil),                 // 73: coolify.sentinel.control.v1.IngressRoute
+	(*IngressHeader)(nil),                // 74: coolify.sentinel.control.v1.IngressHeader
+	(*IngressReconcileResult)(nil),       // 75: coolify.sentinel.control.v1.IngressReconcileResult
+	(*ImageBuildRequest)(nil),            // 76: coolify.sentinel.control.v1.ImageBuildRequest
+	(*ImageBuildResult)(nil),             // 77: coolify.sentinel.control.v1.ImageBuildResult
+	(*ImageLoadRequest)(nil),             // 78: coolify.sentinel.control.v1.ImageLoadRequest
+	(*ImageLoadResult)(nil),              // 79: coolify.sentinel.control.v1.ImageLoadResult
+	(*ImageServeRequest)(nil),            // 80: coolify.sentinel.control.v1.ImageServeRequest
+	(*ImageServeResult)(nil),             // 81: coolify.sentinel.control.v1.ImageServeResult
+	(*ImageFetchRequest)(nil),            // 82: coolify.sentinel.control.v1.ImageFetchRequest
+	(*ImageFetchResult)(nil),             // 83: coolify.sentinel.control.v1.ImageFetchResult
+	(*ImagePruneRequest)(nil),            // 84: coolify.sentinel.control.v1.ImagePruneRequest
+	(*ImagePruneResult)(nil),             // 85: coolify.sentinel.control.v1.ImagePruneResult
+	(*BuilderReconcileRequest)(nil),      // 86: coolify.sentinel.control.v1.BuilderReconcileRequest
+	(*BuilderReconcileResult)(nil),       // 87: coolify.sentinel.control.v1.BuilderReconcileResult
+	(*VolumeDeleteRequest)(nil),          // 88: coolify.sentinel.control.v1.VolumeDeleteRequest
+	(*VolumeDeleteResult)(nil),           // 89: coolify.sentinel.control.v1.VolumeDeleteResult
+	(*VolumeServeRequest)(nil),           // 90: coolify.sentinel.control.v1.VolumeServeRequest
+	(*VolumeServeResult)(nil),            // 91: coolify.sentinel.control.v1.VolumeServeResult
+	(*VolumeUsage)(nil),                  // 92: coolify.sentinel.control.v1.VolumeUsage
+	(*VolumeReceiveRequest)(nil),         // 93: coolify.sentinel.control.v1.VolumeReceiveRequest
+	(*VolumeReceiveResult)(nil),          // 94: coolify.sentinel.control.v1.VolumeReceiveResult
+	(*VolumeBackupRequest)(nil),          // 95: coolify.sentinel.control.v1.VolumeBackupRequest
+	(*VolumeBackupPartUrl)(nil),          // 96: coolify.sentinel.control.v1.VolumeBackupPartUrl
+	(*VolumeBackupPart)(nil),             // 97: coolify.sentinel.control.v1.VolumeBackupPart
+	(*VolumeBackupResult)(nil),           // 98: coolify.sentinel.control.v1.VolumeBackupResult
+	(*VolumeRestoreRequest)(nil),         // 99: coolify.sentinel.control.v1.VolumeRestoreRequest
+	(*VolumeRestoreResult)(nil),          // 100: coolify.sentinel.control.v1.VolumeRestoreResult
+	(*DatabaseDumpRequest)(nil),          // 101: coolify.sentinel.control.v1.DatabaseDumpRequest
+	(*DatabaseRestoreRequest)(nil),       // 102: coolify.sentinel.control.v1.DatabaseRestoreRequest
+	(*DatabaseImportInspectRequest)(nil), // 103: coolify.sentinel.control.v1.DatabaseImportInspectRequest
+	(*DatabaseImportInspectResult)(nil),  // 104: coolify.sentinel.control.v1.DatabaseImportInspectResult
+	(*CommandError)(nil),                 // 105: coolify.sentinel.control.v1.CommandError
+	(*WorkloadExecRequest)(nil),          // 106: coolify.sentinel.control.v1.WorkloadExecRequest
+	(*WorkloadExecResult)(nil),           // 107: coolify.sentinel.control.v1.WorkloadExecResult
+	(*WorkloadTerminalRequest)(nil),      // 108: coolify.sentinel.control.v1.WorkloadTerminalRequest
+	(*WorkloadTerminalResult)(nil),       // 109: coolify.sentinel.control.v1.WorkloadTerminalResult
+	(*TerminalInput)(nil),                // 110: coolify.sentinel.control.v1.TerminalInput
+	(*TerminalSize)(nil),                 // 111: coolify.sentinel.control.v1.TerminalSize
+	(*TerminalOutput)(nil),               // 112: coolify.sentinel.control.v1.TerminalOutput
+	(*TerminalExit)(nil),                 // 113: coolify.sentinel.control.v1.TerminalExit
+	(*WorkloadReconcileRequest)(nil),     // 114: coolify.sentinel.control.v1.WorkloadReconcileRequest
+	(*WorkloadSetEntry)(nil),             // 115: coolify.sentinel.control.v1.WorkloadSetEntry
+	(*WorkloadPublishedPort)(nil),        // 116: coolify.sentinel.control.v1.WorkloadPublishedPort
+	(*WorkloadReconcileResult)(nil),      // 117: coolify.sentinel.control.v1.WorkloadReconcileResult
+	(*WorkloadStatus)(nil),               // 118: coolify.sentinel.control.v1.WorkloadStatus
+	(*StoredWorkloadSet)(nil),            // 119: coolify.sentinel.control.v1.StoredWorkloadSet
+	(*StoredWorkloadEntry)(nil),          // 120: coolify.sentinel.control.v1.StoredWorkloadEntry
+	nil,                                  // 121: coolify.sentinel.control.v1.VolumeObservation.LabelsEntry
+	nil,                                  // 122: coolify.sentinel.control.v1.ContainerObservation.LabelsEntry
+	nil,                                  // 123: coolify.sentinel.control.v1.LogEvent.FieldsEntry
+	nil,                                  // 124: coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
+	nil,                                  // 125: coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
 }
 var file_control_proto_depIdxs = []int32{
 	9,   // 0: coolify.sentinel.control.v1.AgentMessage.hello:type_name -> coolify.sentinel.control.v1.Hello
@@ -11957,13 +12115,13 @@ var file_control_proto_depIdxs = []int32{
 	14,  // 2: coolify.sentinel.control.v1.AgentMessage.command_accepted:type_name -> coolify.sentinel.control.v1.CommandAccepted
 	15,  // 3: coolify.sentinel.control.v1.AgentMessage.command_result:type_name -> coolify.sentinel.control.v1.CommandResult
 	11,  // 4: coolify.sentinel.control.v1.AgentMessage.runtime_changed:type_name -> coolify.sentinel.control.v1.RuntimeChanged
-	110, // 5: coolify.sentinel.control.v1.AgentMessage.terminal_output:type_name -> coolify.sentinel.control.v1.TerminalOutput
-	116, // 6: coolify.sentinel.control.v1.AgentMessage.workload_status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	112, // 5: coolify.sentinel.control.v1.AgentMessage.terminal_output:type_name -> coolify.sentinel.control.v1.TerminalOutput
+	118, // 6: coolify.sentinel.control.v1.AgentMessage.workload_status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
 	12,  // 7: coolify.sentinel.control.v1.ControlMessage.welcome:type_name -> coolify.sentinel.control.v1.Welcome
 	13,  // 8: coolify.sentinel.control.v1.ControlMessage.command:type_name -> coolify.sentinel.control.v1.Command
 	16,  // 9: coolify.sentinel.control.v1.ControlMessage.event_ack:type_name -> coolify.sentinel.control.v1.EventAck
 	17,  // 10: coolify.sentinel.control.v1.ControlMessage.shutdown_hint:type_name -> coolify.sentinel.control.v1.ShutdownHint
-	108, // 11: coolify.sentinel.control.v1.ControlMessage.terminal_input:type_name -> coolify.sentinel.control.v1.TerminalInput
+	110, // 11: coolify.sentinel.control.v1.ControlMessage.terminal_input:type_name -> coolify.sentinel.control.v1.TerminalInput
 	18,  // 12: coolify.sentinel.control.v1.Command.system_ping:type_name -> coolify.sentinel.control.v1.SystemPingRequest
 	20,  // 13: coolify.sentinel.control.v1.Command.system_info:type_name -> coolify.sentinel.control.v1.SystemInfoRequest
 	23,  // 14: coolify.sentinel.control.v1.Command.container_list:type_name -> coolify.sentinel.control.v1.ContainerListRequest
@@ -11990,113 +12148,115 @@ var file_control_proto_depIdxs = []int32{
 	95,  // 35: coolify.sentinel.control.v1.Command.volume_backup:type_name -> coolify.sentinel.control.v1.VolumeBackupRequest
 	99,  // 36: coolify.sentinel.control.v1.Command.volume_restore:type_name -> coolify.sentinel.control.v1.VolumeRestoreRequest
 	84,  // 37: coolify.sentinel.control.v1.Command.image_prune:type_name -> coolify.sentinel.control.v1.ImagePruneRequest
-	112, // 38: coolify.sentinel.control.v1.Command.workload_reconcile:type_name -> coolify.sentinel.control.v1.WorkloadReconcileRequest
+	114, // 38: coolify.sentinel.control.v1.Command.workload_reconcile:type_name -> coolify.sentinel.control.v1.WorkloadReconcileRequest
 	101, // 39: coolify.sentinel.control.v1.Command.database_dump:type_name -> coolify.sentinel.control.v1.DatabaseDumpRequest
 	102, // 40: coolify.sentinel.control.v1.Command.database_restore:type_name -> coolify.sentinel.control.v1.DatabaseRestoreRequest
-	104, // 41: coolify.sentinel.control.v1.Command.workload_exec:type_name -> coolify.sentinel.control.v1.WorkloadExecRequest
-	106, // 42: coolify.sentinel.control.v1.Command.workload_terminal:type_name -> coolify.sentinel.control.v1.WorkloadTerminalRequest
+	106, // 41: coolify.sentinel.control.v1.Command.workload_exec:type_name -> coolify.sentinel.control.v1.WorkloadExecRequest
+	108, // 42: coolify.sentinel.control.v1.Command.workload_terminal:type_name -> coolify.sentinel.control.v1.WorkloadTerminalRequest
 	80,  // 43: coolify.sentinel.control.v1.Command.image_serve:type_name -> coolify.sentinel.control.v1.ImageServeRequest
 	82,  // 44: coolify.sentinel.control.v1.Command.image_fetch:type_name -> coolify.sentinel.control.v1.ImageFetchRequest
-	0,   // 45: coolify.sentinel.control.v1.CommandResult.status:type_name -> coolify.sentinel.control.v1.CommandStatus
-	19,  // 46: coolify.sentinel.control.v1.CommandResult.system_ping:type_name -> coolify.sentinel.control.v1.SystemPingResult
-	21,  // 47: coolify.sentinel.control.v1.CommandResult.system_info:type_name -> coolify.sentinel.control.v1.SystemInfoResult
-	24,  // 48: coolify.sentinel.control.v1.CommandResult.container_list:type_name -> coolify.sentinel.control.v1.ContainerListResult
-	39,  // 49: coolify.sentinel.control.v1.CommandResult.workload_deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployResult
-	41,  // 50: coolify.sentinel.control.v1.CommandResult.workload_lifecycle:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleResult
-	43,  // 51: coolify.sentinel.control.v1.CommandResult.wireguard_key_ensure:type_name -> coolify.sentinel.control.v1.WireguardKeyEnsureResult
-	49,  // 52: coolify.sentinel.control.v1.CommandResult.wireguard_inspect:type_name -> coolify.sentinel.control.v1.WireguardInspectResult
-	51,  // 53: coolify.sentinel.control.v1.CommandResult.wireguard_reconcile:type_name -> coolify.sentinel.control.v1.WireguardReconcileResult
-	53,  // 54: coolify.sentinel.control.v1.CommandResult.firewall_inspect:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
-	59,  // 55: coolify.sentinel.control.v1.CommandResult.firewall_reconcile:type_name -> coolify.sentinel.control.v1.FirewallReconcileResult
-	61,  // 56: coolify.sentinel.control.v1.CommandResult.corrosion_inspect:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
-	63,  // 57: coolify.sentinel.control.v1.CommandResult.corrosion_reconcile:type_name -> coolify.sentinel.control.v1.CorrosionReconcileResult
-	45,  // 58: coolify.sentinel.control.v1.CommandResult.cluster_leave:type_name -> coolify.sentinel.control.v1.ClusterLeaveResult
-	66,  // 59: coolify.sentinel.control.v1.CommandResult.logs_read:type_name -> coolify.sentinel.control.v1.LogsReadResult
-	70,  // 60: coolify.sentinel.control.v1.CommandResult.trust_bundle_update:type_name -> coolify.sentinel.control.v1.TrustBundleUpdateResult
-	75,  // 61: coolify.sentinel.control.v1.CommandResult.ingress_reconcile:type_name -> coolify.sentinel.control.v1.IngressReconcileResult
-	68,  // 62: coolify.sentinel.control.v1.CommandResult.container_logs:type_name -> coolify.sentinel.control.v1.ContainerLogsResult
-	77,  // 63: coolify.sentinel.control.v1.CommandResult.image_build:type_name -> coolify.sentinel.control.v1.ImageBuildResult
-	87,  // 64: coolify.sentinel.control.v1.CommandResult.builder_reconcile:type_name -> coolify.sentinel.control.v1.BuilderReconcileResult
-	89,  // 65: coolify.sentinel.control.v1.CommandResult.volume_delete:type_name -> coolify.sentinel.control.v1.VolumeDeleteResult
-	91,  // 66: coolify.sentinel.control.v1.CommandResult.volume_serve:type_name -> coolify.sentinel.control.v1.VolumeServeResult
-	94,  // 67: coolify.sentinel.control.v1.CommandResult.volume_receive:type_name -> coolify.sentinel.control.v1.VolumeReceiveResult
-	79,  // 68: coolify.sentinel.control.v1.CommandResult.image_load:type_name -> coolify.sentinel.control.v1.ImageLoadResult
-	98,  // 69: coolify.sentinel.control.v1.CommandResult.volume_backup:type_name -> coolify.sentinel.control.v1.VolumeBackupResult
-	100, // 70: coolify.sentinel.control.v1.CommandResult.volume_restore:type_name -> coolify.sentinel.control.v1.VolumeRestoreResult
-	85,  // 71: coolify.sentinel.control.v1.CommandResult.image_prune:type_name -> coolify.sentinel.control.v1.ImagePruneResult
-	115, // 72: coolify.sentinel.control.v1.CommandResult.workload_reconcile:type_name -> coolify.sentinel.control.v1.WorkloadReconcileResult
-	98,  // 73: coolify.sentinel.control.v1.CommandResult.database_dump:type_name -> coolify.sentinel.control.v1.VolumeBackupResult
-	100, // 74: coolify.sentinel.control.v1.CommandResult.database_restore:type_name -> coolify.sentinel.control.v1.VolumeRestoreResult
-	105, // 75: coolify.sentinel.control.v1.CommandResult.workload_exec:type_name -> coolify.sentinel.control.v1.WorkloadExecResult
-	107, // 76: coolify.sentinel.control.v1.CommandResult.workload_terminal:type_name -> coolify.sentinel.control.v1.WorkloadTerminalResult
-	81,  // 77: coolify.sentinel.control.v1.CommandResult.image_serve:type_name -> coolify.sentinel.control.v1.ImageServeResult
-	83,  // 78: coolify.sentinel.control.v1.CommandResult.image_fetch:type_name -> coolify.sentinel.control.v1.ImageFetchResult
-	103, // 79: coolify.sentinel.control.v1.CommandResult.error:type_name -> coolify.sentinel.control.v1.CommandError
-	22,  // 80: coolify.sentinel.control.v1.SystemInfoResult.ingress_certificates:type_name -> coolify.sentinel.control.v1.IngressCertificateStatus
-	26,  // 81: coolify.sentinel.control.v1.ContainerListResult.containers:type_name -> coolify.sentinel.control.v1.ContainerObservation
-	25,  // 82: coolify.sentinel.control.v1.ContainerListResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeObservation
-	119, // 83: coolify.sentinel.control.v1.VolumeObservation.labels:type_name -> coolify.sentinel.control.v1.VolumeObservation.LabelsEntry
-	27,  // 84: coolify.sentinel.control.v1.ContainerObservation.ports:type_name -> coolify.sentinel.control.v1.ContainerPort
-	120, // 85: coolify.sentinel.control.v1.ContainerObservation.labels:type_name -> coolify.sentinel.control.v1.ContainerObservation.LabelsEntry
-	37,  // 86: coolify.sentinel.control.v1.WorkloadDeployRequest.environment:type_name -> coolify.sentinel.control.v1.WorkloadEnvironmentVariable
-	27,  // 87: coolify.sentinel.control.v1.WorkloadDeployRequest.ports:type_name -> coolify.sentinel.control.v1.ContainerPort
-	38,  // 88: coolify.sentinel.control.v1.WorkloadDeployRequest.labels:type_name -> coolify.sentinel.control.v1.WorkloadLabel
-	36,  // 89: coolify.sentinel.control.v1.WorkloadDeployRequest.mounts:type_name -> coolify.sentinel.control.v1.WorkloadVolumeMount
-	35,  // 90: coolify.sentinel.control.v1.WorkloadDeployRequest.health_check:type_name -> coolify.sentinel.control.v1.WorkloadHealthCheck
-	34,  // 91: coolify.sentinel.control.v1.WorkloadDeployRequest.secrets:type_name -> coolify.sentinel.control.v1.WorkloadSecret
-	33,  // 92: coolify.sentinel.control.v1.WorkloadDeployRequest.files:type_name -> coolify.sentinel.control.v1.WorkloadFile
-	31,  // 93: coolify.sentinel.control.v1.WorkloadDeployRequest.ulimits:type_name -> coolify.sentinel.control.v1.WorkloadUlimit
-	32,  // 94: coolify.sentinel.control.v1.WorkloadDeployRequest.tmpfs:type_name -> coolify.sentinel.control.v1.WorkloadTmpfs
-	38,  // 95: coolify.sentinel.control.v1.WorkloadDeployRequest.user_labels:type_name -> coolify.sentinel.control.v1.WorkloadLabel
-	29,  // 96: coolify.sentinel.control.v1.WorkloadDeployRequest.extra_hosts:type_name -> coolify.sentinel.control.v1.WorkloadHost
-	30,  // 97: coolify.sentinel.control.v1.WorkloadDeployRequest.sysctls:type_name -> coolify.sentinel.control.v1.WorkloadSysctl
-	1,   // 98: coolify.sentinel.control.v1.WorkloadLifecycleRequest.action:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleAction
-	1,   // 99: coolify.sentinel.control.v1.WorkloadLifecycleResult.action:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleAction
-	48,  // 100: coolify.sentinel.control.v1.WireguardInspectResult.peers:type_name -> coolify.sentinel.control.v1.WireguardPeerState
-	47,  // 101: coolify.sentinel.control.v1.WireguardReconcileRequest.peers:type_name -> coolify.sentinel.control.v1.WireguardPeer
-	49,  // 102: coolify.sentinel.control.v1.WireguardReconcileResult.state:type_name -> coolify.sentinel.control.v1.WireguardInspectResult
-	54,  // 103: coolify.sentinel.control.v1.FirewallReconcileRequest.rules:type_name -> coolify.sentinel.control.v1.FirewallRule
-	55,  // 104: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
-	56,  // 105: coolify.sentinel.control.v1.FirewallReconcileRequest.stack_rules:type_name -> coolify.sentinel.control.v1.FirewallStackRule
-	57,  // 106: coolify.sentinel.control.v1.FirewallReconcileRequest.published_ports:type_name -> coolify.sentinel.control.v1.FirewallPublishedPort
-	55,  // 107: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_process_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
-	53,  // 108: coolify.sentinel.control.v1.FirewallReconcileResult.state:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
-	61,  // 109: coolify.sentinel.control.v1.CorrosionReconcileResult.state:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
-	2,   // 110: coolify.sentinel.control.v1.LogsReadRequest.source:type_name -> coolify.sentinel.control.v1.LogSource
-	121, // 111: coolify.sentinel.control.v1.LogEvent.fields:type_name -> coolify.sentinel.control.v1.LogEvent.FieldsEntry
-	2,   // 112: coolify.sentinel.control.v1.LogsReadResult.source:type_name -> coolify.sentinel.control.v1.LogSource
-	65,  // 113: coolify.sentinel.control.v1.LogsReadResult.events:type_name -> coolify.sentinel.control.v1.LogEvent
-	73,  // 114: coolify.sentinel.control.v1.IngressReconcileRequest.routes:type_name -> coolify.sentinel.control.v1.IngressRoute
-	72,  // 115: coolify.sentinel.control.v1.IngressReconcileRequest.names:type_name -> coolify.sentinel.control.v1.WorkloadName
-	74,  // 116: coolify.sentinel.control.v1.IngressRoute.request_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
-	74,  // 117: coolify.sentinel.control.v1.IngressRoute.response_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
-	122, // 118: coolify.sentinel.control.v1.ImageBuildRequest.build_args:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
-	123, // 119: coolify.sentinel.control.v1.ImageBuildRequest.build_secrets:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
-	92,  // 120: coolify.sentinel.control.v1.VolumeServeResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeUsage
-	96,  // 121: coolify.sentinel.control.v1.VolumeBackupRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
-	97,  // 122: coolify.sentinel.control.v1.VolumeBackupResult.parts:type_name -> coolify.sentinel.control.v1.VolumeBackupPart
-	96,  // 123: coolify.sentinel.control.v1.DatabaseDumpRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
-	109, // 124: coolify.sentinel.control.v1.TerminalInput.resize:type_name -> coolify.sentinel.control.v1.TerminalSize
-	111, // 125: coolify.sentinel.control.v1.TerminalOutput.exit:type_name -> coolify.sentinel.control.v1.TerminalExit
-	113, // 126: coolify.sentinel.control.v1.WorkloadReconcileRequest.puts:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
-	3,   // 127: coolify.sentinel.control.v1.WorkloadSetEntry.desired_state:type_name -> coolify.sentinel.control.v1.WorkloadDesiredState
-	28,  // 128: coolify.sentinel.control.v1.WorkloadSetEntry.deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployRequest
-	114, // 129: coolify.sentinel.control.v1.WorkloadSetEntry.published_ports:type_name -> coolify.sentinel.control.v1.WorkloadPublishedPort
-	116, // 130: coolify.sentinel.control.v1.WorkloadReconcileResult.statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	4,   // 131: coolify.sentinel.control.v1.WorkloadStatus.status:type_name -> coolify.sentinel.control.v1.WorkloadStatusValue
-	118, // 132: coolify.sentinel.control.v1.StoredWorkloadSet.entries:type_name -> coolify.sentinel.control.v1.StoredWorkloadEntry
-	116, // 133: coolify.sentinel.control.v1.StoredWorkloadSet.removed_statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	113, // 134: coolify.sentinel.control.v1.StoredWorkloadEntry.entry:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
-	116, // 135: coolify.sentinel.control.v1.StoredWorkloadEntry.status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
-	7,   // 136: coolify.sentinel.control.v1.Agent.Stream:input_type -> coolify.sentinel.control.v1.AgentMessage
-	5,   // 137: coolify.sentinel.control.v1.Agent.Download:input_type -> coolify.sentinel.control.v1.DownloadRequest
-	8,   // 138: coolify.sentinel.control.v1.Agent.Stream:output_type -> coolify.sentinel.control.v1.ControlMessage
-	6,   // 139: coolify.sentinel.control.v1.Agent.Download:output_type -> coolify.sentinel.control.v1.DownloadChunk
-	138, // [138:140] is the sub-list for method output_type
-	136, // [136:138] is the sub-list for method input_type
-	136, // [136:136] is the sub-list for extension type_name
-	136, // [136:136] is the sub-list for extension extendee
-	0,   // [0:136] is the sub-list for field type_name
+	103, // 45: coolify.sentinel.control.v1.Command.database_import_inspect:type_name -> coolify.sentinel.control.v1.DatabaseImportInspectRequest
+	0,   // 46: coolify.sentinel.control.v1.CommandResult.status:type_name -> coolify.sentinel.control.v1.CommandStatus
+	19,  // 47: coolify.sentinel.control.v1.CommandResult.system_ping:type_name -> coolify.sentinel.control.v1.SystemPingResult
+	21,  // 48: coolify.sentinel.control.v1.CommandResult.system_info:type_name -> coolify.sentinel.control.v1.SystemInfoResult
+	24,  // 49: coolify.sentinel.control.v1.CommandResult.container_list:type_name -> coolify.sentinel.control.v1.ContainerListResult
+	39,  // 50: coolify.sentinel.control.v1.CommandResult.workload_deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployResult
+	41,  // 51: coolify.sentinel.control.v1.CommandResult.workload_lifecycle:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleResult
+	43,  // 52: coolify.sentinel.control.v1.CommandResult.wireguard_key_ensure:type_name -> coolify.sentinel.control.v1.WireguardKeyEnsureResult
+	49,  // 53: coolify.sentinel.control.v1.CommandResult.wireguard_inspect:type_name -> coolify.sentinel.control.v1.WireguardInspectResult
+	51,  // 54: coolify.sentinel.control.v1.CommandResult.wireguard_reconcile:type_name -> coolify.sentinel.control.v1.WireguardReconcileResult
+	53,  // 55: coolify.sentinel.control.v1.CommandResult.firewall_inspect:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
+	59,  // 56: coolify.sentinel.control.v1.CommandResult.firewall_reconcile:type_name -> coolify.sentinel.control.v1.FirewallReconcileResult
+	61,  // 57: coolify.sentinel.control.v1.CommandResult.corrosion_inspect:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
+	63,  // 58: coolify.sentinel.control.v1.CommandResult.corrosion_reconcile:type_name -> coolify.sentinel.control.v1.CorrosionReconcileResult
+	45,  // 59: coolify.sentinel.control.v1.CommandResult.cluster_leave:type_name -> coolify.sentinel.control.v1.ClusterLeaveResult
+	66,  // 60: coolify.sentinel.control.v1.CommandResult.logs_read:type_name -> coolify.sentinel.control.v1.LogsReadResult
+	70,  // 61: coolify.sentinel.control.v1.CommandResult.trust_bundle_update:type_name -> coolify.sentinel.control.v1.TrustBundleUpdateResult
+	75,  // 62: coolify.sentinel.control.v1.CommandResult.ingress_reconcile:type_name -> coolify.sentinel.control.v1.IngressReconcileResult
+	68,  // 63: coolify.sentinel.control.v1.CommandResult.container_logs:type_name -> coolify.sentinel.control.v1.ContainerLogsResult
+	77,  // 64: coolify.sentinel.control.v1.CommandResult.image_build:type_name -> coolify.sentinel.control.v1.ImageBuildResult
+	87,  // 65: coolify.sentinel.control.v1.CommandResult.builder_reconcile:type_name -> coolify.sentinel.control.v1.BuilderReconcileResult
+	89,  // 66: coolify.sentinel.control.v1.CommandResult.volume_delete:type_name -> coolify.sentinel.control.v1.VolumeDeleteResult
+	91,  // 67: coolify.sentinel.control.v1.CommandResult.volume_serve:type_name -> coolify.sentinel.control.v1.VolumeServeResult
+	94,  // 68: coolify.sentinel.control.v1.CommandResult.volume_receive:type_name -> coolify.sentinel.control.v1.VolumeReceiveResult
+	79,  // 69: coolify.sentinel.control.v1.CommandResult.image_load:type_name -> coolify.sentinel.control.v1.ImageLoadResult
+	98,  // 70: coolify.sentinel.control.v1.CommandResult.volume_backup:type_name -> coolify.sentinel.control.v1.VolumeBackupResult
+	100, // 71: coolify.sentinel.control.v1.CommandResult.volume_restore:type_name -> coolify.sentinel.control.v1.VolumeRestoreResult
+	85,  // 72: coolify.sentinel.control.v1.CommandResult.image_prune:type_name -> coolify.sentinel.control.v1.ImagePruneResult
+	117, // 73: coolify.sentinel.control.v1.CommandResult.workload_reconcile:type_name -> coolify.sentinel.control.v1.WorkloadReconcileResult
+	98,  // 74: coolify.sentinel.control.v1.CommandResult.database_dump:type_name -> coolify.sentinel.control.v1.VolumeBackupResult
+	100, // 75: coolify.sentinel.control.v1.CommandResult.database_restore:type_name -> coolify.sentinel.control.v1.VolumeRestoreResult
+	107, // 76: coolify.sentinel.control.v1.CommandResult.workload_exec:type_name -> coolify.sentinel.control.v1.WorkloadExecResult
+	109, // 77: coolify.sentinel.control.v1.CommandResult.workload_terminal:type_name -> coolify.sentinel.control.v1.WorkloadTerminalResult
+	81,  // 78: coolify.sentinel.control.v1.CommandResult.image_serve:type_name -> coolify.sentinel.control.v1.ImageServeResult
+	83,  // 79: coolify.sentinel.control.v1.CommandResult.image_fetch:type_name -> coolify.sentinel.control.v1.ImageFetchResult
+	104, // 80: coolify.sentinel.control.v1.CommandResult.database_import_inspect:type_name -> coolify.sentinel.control.v1.DatabaseImportInspectResult
+	105, // 81: coolify.sentinel.control.v1.CommandResult.error:type_name -> coolify.sentinel.control.v1.CommandError
+	22,  // 82: coolify.sentinel.control.v1.SystemInfoResult.ingress_certificates:type_name -> coolify.sentinel.control.v1.IngressCertificateStatus
+	26,  // 83: coolify.sentinel.control.v1.ContainerListResult.containers:type_name -> coolify.sentinel.control.v1.ContainerObservation
+	25,  // 84: coolify.sentinel.control.v1.ContainerListResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeObservation
+	121, // 85: coolify.sentinel.control.v1.VolumeObservation.labels:type_name -> coolify.sentinel.control.v1.VolumeObservation.LabelsEntry
+	27,  // 86: coolify.sentinel.control.v1.ContainerObservation.ports:type_name -> coolify.sentinel.control.v1.ContainerPort
+	122, // 87: coolify.sentinel.control.v1.ContainerObservation.labels:type_name -> coolify.sentinel.control.v1.ContainerObservation.LabelsEntry
+	37,  // 88: coolify.sentinel.control.v1.WorkloadDeployRequest.environment:type_name -> coolify.sentinel.control.v1.WorkloadEnvironmentVariable
+	27,  // 89: coolify.sentinel.control.v1.WorkloadDeployRequest.ports:type_name -> coolify.sentinel.control.v1.ContainerPort
+	38,  // 90: coolify.sentinel.control.v1.WorkloadDeployRequest.labels:type_name -> coolify.sentinel.control.v1.WorkloadLabel
+	36,  // 91: coolify.sentinel.control.v1.WorkloadDeployRequest.mounts:type_name -> coolify.sentinel.control.v1.WorkloadVolumeMount
+	35,  // 92: coolify.sentinel.control.v1.WorkloadDeployRequest.health_check:type_name -> coolify.sentinel.control.v1.WorkloadHealthCheck
+	34,  // 93: coolify.sentinel.control.v1.WorkloadDeployRequest.secrets:type_name -> coolify.sentinel.control.v1.WorkloadSecret
+	33,  // 94: coolify.sentinel.control.v1.WorkloadDeployRequest.files:type_name -> coolify.sentinel.control.v1.WorkloadFile
+	31,  // 95: coolify.sentinel.control.v1.WorkloadDeployRequest.ulimits:type_name -> coolify.sentinel.control.v1.WorkloadUlimit
+	32,  // 96: coolify.sentinel.control.v1.WorkloadDeployRequest.tmpfs:type_name -> coolify.sentinel.control.v1.WorkloadTmpfs
+	38,  // 97: coolify.sentinel.control.v1.WorkloadDeployRequest.user_labels:type_name -> coolify.sentinel.control.v1.WorkloadLabel
+	29,  // 98: coolify.sentinel.control.v1.WorkloadDeployRequest.extra_hosts:type_name -> coolify.sentinel.control.v1.WorkloadHost
+	30,  // 99: coolify.sentinel.control.v1.WorkloadDeployRequest.sysctls:type_name -> coolify.sentinel.control.v1.WorkloadSysctl
+	1,   // 100: coolify.sentinel.control.v1.WorkloadLifecycleRequest.action:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleAction
+	1,   // 101: coolify.sentinel.control.v1.WorkloadLifecycleResult.action:type_name -> coolify.sentinel.control.v1.WorkloadLifecycleAction
+	48,  // 102: coolify.sentinel.control.v1.WireguardInspectResult.peers:type_name -> coolify.sentinel.control.v1.WireguardPeerState
+	47,  // 103: coolify.sentinel.control.v1.WireguardReconcileRequest.peers:type_name -> coolify.sentinel.control.v1.WireguardPeer
+	49,  // 104: coolify.sentinel.control.v1.WireguardReconcileResult.state:type_name -> coolify.sentinel.control.v1.WireguardInspectResult
+	54,  // 105: coolify.sentinel.control.v1.FirewallReconcileRequest.rules:type_name -> coolify.sentinel.control.v1.FirewallRule
+	55,  // 106: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
+	56,  // 107: coolify.sentinel.control.v1.FirewallReconcileRequest.stack_rules:type_name -> coolify.sentinel.control.v1.FirewallStackRule
+	57,  // 108: coolify.sentinel.control.v1.FirewallReconcileRequest.published_ports:type_name -> coolify.sentinel.control.v1.FirewallPublishedPort
+	55,  // 109: coolify.sentinel.control.v1.FirewallReconcileRequest.ingress_process_rules:type_name -> coolify.sentinel.control.v1.FirewallIngressRule
+	53,  // 110: coolify.sentinel.control.v1.FirewallReconcileResult.state:type_name -> coolify.sentinel.control.v1.FirewallInspectResult
+	61,  // 111: coolify.sentinel.control.v1.CorrosionReconcileResult.state:type_name -> coolify.sentinel.control.v1.CorrosionInspectResult
+	2,   // 112: coolify.sentinel.control.v1.LogsReadRequest.source:type_name -> coolify.sentinel.control.v1.LogSource
+	123, // 113: coolify.sentinel.control.v1.LogEvent.fields:type_name -> coolify.sentinel.control.v1.LogEvent.FieldsEntry
+	2,   // 114: coolify.sentinel.control.v1.LogsReadResult.source:type_name -> coolify.sentinel.control.v1.LogSource
+	65,  // 115: coolify.sentinel.control.v1.LogsReadResult.events:type_name -> coolify.sentinel.control.v1.LogEvent
+	73,  // 116: coolify.sentinel.control.v1.IngressReconcileRequest.routes:type_name -> coolify.sentinel.control.v1.IngressRoute
+	72,  // 117: coolify.sentinel.control.v1.IngressReconcileRequest.names:type_name -> coolify.sentinel.control.v1.WorkloadName
+	74,  // 118: coolify.sentinel.control.v1.IngressRoute.request_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
+	74,  // 119: coolify.sentinel.control.v1.IngressRoute.response_headers:type_name -> coolify.sentinel.control.v1.IngressHeader
+	124, // 120: coolify.sentinel.control.v1.ImageBuildRequest.build_args:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildArgsEntry
+	125, // 121: coolify.sentinel.control.v1.ImageBuildRequest.build_secrets:type_name -> coolify.sentinel.control.v1.ImageBuildRequest.BuildSecretsEntry
+	92,  // 122: coolify.sentinel.control.v1.VolumeServeResult.volumes:type_name -> coolify.sentinel.control.v1.VolumeUsage
+	96,  // 123: coolify.sentinel.control.v1.VolumeBackupRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
+	97,  // 124: coolify.sentinel.control.v1.VolumeBackupResult.parts:type_name -> coolify.sentinel.control.v1.VolumeBackupPart
+	96,  // 125: coolify.sentinel.control.v1.DatabaseDumpRequest.part_urls:type_name -> coolify.sentinel.control.v1.VolumeBackupPartUrl
+	111, // 126: coolify.sentinel.control.v1.TerminalInput.resize:type_name -> coolify.sentinel.control.v1.TerminalSize
+	113, // 127: coolify.sentinel.control.v1.TerminalOutput.exit:type_name -> coolify.sentinel.control.v1.TerminalExit
+	115, // 128: coolify.sentinel.control.v1.WorkloadReconcileRequest.puts:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
+	3,   // 129: coolify.sentinel.control.v1.WorkloadSetEntry.desired_state:type_name -> coolify.sentinel.control.v1.WorkloadDesiredState
+	28,  // 130: coolify.sentinel.control.v1.WorkloadSetEntry.deploy:type_name -> coolify.sentinel.control.v1.WorkloadDeployRequest
+	116, // 131: coolify.sentinel.control.v1.WorkloadSetEntry.published_ports:type_name -> coolify.sentinel.control.v1.WorkloadPublishedPort
+	118, // 132: coolify.sentinel.control.v1.WorkloadReconcileResult.statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	4,   // 133: coolify.sentinel.control.v1.WorkloadStatus.status:type_name -> coolify.sentinel.control.v1.WorkloadStatusValue
+	120, // 134: coolify.sentinel.control.v1.StoredWorkloadSet.entries:type_name -> coolify.sentinel.control.v1.StoredWorkloadEntry
+	118, // 135: coolify.sentinel.control.v1.StoredWorkloadSet.removed_statuses:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	115, // 136: coolify.sentinel.control.v1.StoredWorkloadEntry.entry:type_name -> coolify.sentinel.control.v1.WorkloadSetEntry
+	118, // 137: coolify.sentinel.control.v1.StoredWorkloadEntry.status:type_name -> coolify.sentinel.control.v1.WorkloadStatus
+	7,   // 138: coolify.sentinel.control.v1.Agent.Stream:input_type -> coolify.sentinel.control.v1.AgentMessage
+	5,   // 139: coolify.sentinel.control.v1.Agent.Download:input_type -> coolify.sentinel.control.v1.DownloadRequest
+	8,   // 140: coolify.sentinel.control.v1.Agent.Stream:output_type -> coolify.sentinel.control.v1.ControlMessage
+	6,   // 141: coolify.sentinel.control.v1.Agent.Download:output_type -> coolify.sentinel.control.v1.DownloadChunk
+	140, // [140:142] is the sub-list for method output_type
+	138, // [138:140] is the sub-list for method input_type
+	138, // [138:138] is the sub-list for extension type_name
+	138, // [138:138] is the sub-list for extension extendee
+	0,   // [0:138] is the sub-list for field type_name
 }
 
 func init() { file_control_proto_init() }
@@ -12154,6 +12314,7 @@ func file_control_proto_init() {
 		(*Command_WorkloadTerminal)(nil),
 		(*Command_ImageServe)(nil),
 		(*Command_ImageFetch)(nil),
+		(*Command_DatabaseImportInspect)(nil),
 	}
 	file_control_proto_msgTypes[10].OneofWrappers = []any{
 		(*CommandResult_SystemPing)(nil),
@@ -12189,6 +12350,7 @@ func file_control_proto_init() {
 		(*CommandResult_WorkloadTerminal)(nil),
 		(*CommandResult_ImageServe)(nil),
 		(*CommandResult_ImageFetch)(nil),
+		(*CommandResult_DatabaseImportInspect)(nil),
 		(*CommandResult_Error)(nil),
 	}
 	file_control_proto_msgTypes[16].OneofWrappers = []any{}
@@ -12201,27 +12363,27 @@ func file_control_proto_init() {
 	file_control_proto_msgTypes[56].OneofWrappers = []any{}
 	file_control_proto_msgTypes[62].OneofWrappers = []any{}
 	file_control_proto_msgTypes[80].OneofWrappers = []any{}
-	file_control_proto_msgTypes[100].OneofWrappers = []any{}
-	file_control_proto_msgTypes[103].OneofWrappers = []any{
+	file_control_proto_msgTypes[102].OneofWrappers = []any{}
+	file_control_proto_msgTypes[105].OneofWrappers = []any{
 		(*TerminalInput_Stdin)(nil),
 		(*TerminalInput_Resize)(nil),
 		(*TerminalInput_Ack)(nil),
 		(*TerminalInput_Keepalive)(nil),
 		(*TerminalInput_Close)(nil),
 	}
-	file_control_proto_msgTypes[105].OneofWrappers = []any{
+	file_control_proto_msgTypes[107].OneofWrappers = []any{
 		(*TerminalOutput_Stdout)(nil),
 		(*TerminalOutput_Exit)(nil),
 	}
-	file_control_proto_msgTypes[106].OneofWrappers = []any{}
 	file_control_proto_msgTypes[108].OneofWrappers = []any{}
+	file_control_proto_msgTypes[110].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_control_proto_rawDesc), len(file_control_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   119,
+			NumMessages:   121,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

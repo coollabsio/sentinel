@@ -242,8 +242,9 @@ Total: 262 tests.
   `database_restore_leftovers_are_deleted_at_start`.
 - Handlers: `volume.delete`, `volume.serve`, `volume.receive`,
   `volume.backup`, `volume.restore`, `database.dump`, `database.restore`,
-  `database.import`, `image.serve`, `image.fetch`. Only `volume.delete` is
-  journaled.
+  `database.import`, `database.import.host_file` (an import from a file on
+  the host, and `database.import.inspect`), `image.serve`, `image.fetch`.
+  Only `volume.delete` is journaled.
 - Cleanup: the `remove_leftovers` functions of `volume_transfer`,
   `image_transfer` and `database_dump`.
 - Fills: `RestoreTransferFirewall`. Uses: `ClusterMesh`, `HoldConvergence`,

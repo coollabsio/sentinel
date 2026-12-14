@@ -166,6 +166,10 @@ const (
 	// format (decision 0034). The download of an upload comes from Flux
 	// (`Agent.Download`).
 	CapabilityDatabaseImport = "database.import.v1"
+	// The command type of `database.import` with `host_path`, a file on the
+	// Node host, and of `database.import.inspect`, which returns the size and
+	// the first 1 MiB of a host file (decision 0034).
+	CapabilityDatabaseImportHostFile = "database.import.host_file.v1"
 	// `workload.deploy.v1` accepts `secrets`, mounted as files at
 	// `/run/secrets/<key>`, and `workload.lifecycle.v1` with `remove` deletes the
 	// secrets of the container (decision 0008). Not a command: an older Sentinel
@@ -254,10 +258,11 @@ var BuildCapabilities = [18]string{
 	CapabilityImagePrune,
 }
 
-var DatabaseCapabilities = [3]string{
+var DatabaseCapabilities = [4]string{
 	CapabilityDatabaseDump,
 	CapabilityDatabaseRestore,
 	CapabilityDatabaseImport,
+	CapabilityDatabaseImportHostFile,
 }
 
 var StackCapabilities = [10]string{

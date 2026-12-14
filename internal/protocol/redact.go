@@ -26,6 +26,7 @@ var redactedFields = map[protoreflect.FullName][]protoreflect.Name{
 	"coolify.sentinel.control.v1.VolumeBackupPartUrl":         {"url"},
 	"coolify.sentinel.control.v1.DatabaseRestoreRequest":      {"url"},
 	"coolify.sentinel.control.v1.VolumeRestoreRequest":        {"url"},
+	"coolify.sentinel.control.v1.DatabaseImportInspectResult": {"head"},
 }
 
 // Redact returns a copy of message, at any depth, with every secret replaced

@@ -6,6 +6,7 @@ package flux
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -362,13 +363,20 @@ type databaseImportRequest struct {
 	TransferID    string `json:"transfer_id,default"`
 	Compression   string `json:"compression,default"`
 	Format        string `json:"format,default"`
+	HostPath      string `json:"host_path,default"`
 }
 
 // databaseImport starts an import on the Node or reads its state (decision
-// 0034). The file comes from a presigned URL or from a transfer of
-// `POST /v1/transfers`.
+// 0034). The file comes from a presigned URL, from a transfer of
+// `POST /v1/transfers`, or from `host_path` on the Node host. An import from
+// the host needs `database.import.host_file.v1`, so a Node or a credential
+// without it refuses the command.
 func databaseImport(ctx context.Context, a *internalAPI, header http.Header, request *databaseImportRequest) (any, error) {
-	return a.restoreDatabase(ctx, header, request.ServerID, request.CommandID, protocol.CapabilityDatabaseImport, &v1.DatabaseRestoreRequest{
+	capability := protocol.CapabilityDatabaseImport
+	if request.HostPath != "" {
+		capability = protocol.CapabilityDatabaseImportHostFile
+	}
+	return a.restoreDatabase(ctx, header, request.ServerID, request.CommandID, capability, &v1.DatabaseRestoreRequest{
 		RestoreId:     request.RestoreID,
 		ContainerName: request.ContainerName,
 		Engine:        request.Engine,
@@ -379,7 +387,36 @@ func databaseImport(ctx context.Context, a *internalAPI, header http.Header, req
 		Compression:   request.Compression,
 		Format:        request.Format,
 		TransferId:    request.TransferID,
+		HostPath:      request.HostPath,
 	})
+}
+
+type databaseImportInspectRequest struct {
+	ServerID  string `json:"server_id"`
+	CommandID string `json:"command_id"`
+	Path      string `json:"path"`
+}
+
+// databaseImportInspect returns the size and the first 1 MiB of a file on
+// the Node host, so Coolify can check it before an import from `host_path`.
+func databaseImportInspect(ctx context.Context, a *internalAPI, header http.Header, request *databaseImportInspectRequest) (any, error) {
+	result, err := a.dispatchWithTimeout(ctx, header, request.ServerID, request.CommandID, protocol.CapabilityDatabaseImportHostFile,
+		&v1.Command{Payload: &v1.Command_DatabaseImportInspect{DatabaseImportInspect: &v1.DatabaseImportInspectRequest{
+			Path: request.Path,
+		}}}, commandTimeout)
+	if err != nil {
+		return nil, err
+	}
+	value := result.GetDatabaseImportInspect()
+	if value == nil {
+		return nil, errInvalidSentinelResponse
+	}
+	return map[string]any{
+		"command_id":          request.CommandID,
+		"observed_at_unix_ms": result.ObservedAtUnixMs,
+		"size_bytes":          value.SizeBytes,
+		"head_base64":         base64.StdEncoding.EncodeToString(value.Head),
+	}, nil
 }
 
 type transferRequest struct {

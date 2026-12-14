@@ -127,6 +127,7 @@ message Command {
     WorkloadTerminalRequest workload_terminal = 51;
     ImageServeRequest image_serve = 52;
     ImageFetchRequest image_fetch = 53;
+    DatabaseImportInspectRequest database_import_inspect = 54;
   }
   int64 expires_at_unix_ms = 20;
 }
@@ -187,6 +188,7 @@ message CommandResult {
     WorkloadTerminalResult workload_terminal = 51;
     ImageServeResult image_serve = 52;
     ImageFetchResult image_fetch = 53;
+    DatabaseImportInspectResult database_import_inspect = 54;
     CommandError error = 20;
   }
 }
@@ -1253,6 +1255,8 @@ message DatabaseDumpRequest {
 // `database.import.v1` (decision 0034) uses the same message with
 // `compression`, `format`, and `transfer_id`: it imports an uploaded file from
 // Flux or a file in S3. Each compression and format gives a fixed command.
+// `database.import.host_file.v1` also accepts `host_path`: a file on the Node
+// host.
 message DatabaseRestoreRequest {
   // 1 to 64 ASCII letters, digits or `-`.
   string restore_id = 1;
@@ -1275,6 +1279,25 @@ message DatabaseRestoreRequest {
   // `database.import.v1` only: a transfer of Flux, downloaded with
   // `Agent.Download`. Then `url` is empty.
   string transfer_id = 10;
+  // `database.import.host_file.v1` only: an absolute, clean path of a
+  // regular file on the Node host. Sentinel imports the file in place and
+  // never deletes it. Then `url` and `transfer_id` are empty, and `sha256`
+  // can be empty (no checksum check).
+  string host_path = 11;
+}
+
+// `database.import.host_file.v1`: the size and the first 1 MiB of a regular
+// file on the Node host, so Coolify can check a file before an import from
+// `host_path`. Never journaled.
+message DatabaseImportInspectRequest {
+  // An absolute, clean path without NUL bytes, at most 4096 bytes.
+  string path = 1;
+}
+
+message DatabaseImportInspectResult {
+  uint64 size_bytes = 1;
+  // The first min(size_bytes, 1 MiB) bytes of the file.
+  bytes head = 2;
 }
 
 message CommandError {

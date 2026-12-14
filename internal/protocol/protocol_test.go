@@ -377,6 +377,7 @@ func TestRedactHidesSecretsAtAnyDepth(t *testing.T) {
 		&v1.VolumeBackupRequest{PartUrls: []*v1.VolumeBackupPartUrl{{PartNumber: 1, Url: "https://s3/part?sig=url-XSECRETX"}}},
 		&v1.DatabaseRestoreRequest{Url: "https://s3/dump?sig=url-XSECRETX"},
 		&v1.VolumeRestoreRequest{Url: "https://s3/vol?sig=url-XSECRETX"},
+		&v1.DatabaseImportInspectResult{SizeBytes: 9, Head: []byte("XSECRETX\n")},
 	} {
 		printed := fmt.Sprint(Redact(message))
 		for _, secret := range []string{"XSECRETX", "listen", "arg-value", "FROM"} {

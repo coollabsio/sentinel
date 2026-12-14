@@ -201,8 +201,9 @@ func (u *unit) handlers() []control.Handler {
 				return nil
 			},
 		},
-		u.databaseRestoreHandler(protocol.CapabilityDatabaseRestore, false),
-		u.databaseRestoreHandler(protocol.CapabilityDatabaseImport, true),
+		u.databaseRestoreHandler(protocol.CapabilityDatabaseRestore, modeRestore),
+		u.databaseRestoreHandler(protocol.CapabilityDatabaseImport, modeImport),
+		u.databaseImportHostFileHandler(),
 		{
 			Type:        protocol.CapabilityImageServe,
 			Validate:    check((*controlv1.Command).GetImageServe, validateImageServe),
@@ -232,9 +233,9 @@ func (u *unit) handlers() []control.Handler {
 	}
 }
 
-func (u *unit) databaseRestoreHandler(commandType string, imports bool) control.Handler {
+func (u *unit) databaseRestoreHandler(commandType string, mode restoreMode) control.Handler {
 	validate := validateDatabaseRestore
-	if imports {
+	if mode == modeImport {
 		validate = validateImport
 	}
 	return control.Handler{
@@ -242,7 +243,40 @@ func (u *unit) databaseRestoreHandler(commandType string, imports bool) control.
 		Validate:    check((*controlv1.Command).GetDatabaseRestore, validate),
 		FailureCode: "database_restore_failed",
 		Run: func(_ context.Context, cmd *controlv1.Command, result *controlv1.CommandResult) error {
-			restored, err := u.restoreDatabase(cmd.GetDatabaseRestore(), imports)
+			restored, err := u.restoreDatabase(cmd.GetDatabaseRestore(), mode)
+			if err != nil {
+				return err
+			}
+			result.Payload = &controlv1.CommandResult_DatabaseRestore{DatabaseRestore: restored}
+			return nil
+		},
+	}
+}
+
+// databaseImportHostFileHandler runs the two commands of
+// `database.import.host_file.v1`: an import with `host_path`
+// (DatabaseRestoreRequest) and `database.import.inspect`
+// (DatabaseImportInspectRequest).
+func (u *unit) databaseImportHostFileHandler() control.Handler {
+	return control.Handler{
+		Type: protocol.CapabilityDatabaseImportHostFile,
+		Validate: func(cmd *controlv1.Command) error {
+			if request := cmd.GetDatabaseImportInspect(); request != nil {
+				return validateImportInspect(request)
+			}
+			return check((*controlv1.Command).GetDatabaseRestore, validateHostFileImport)(cmd)
+		},
+		FailureCode: "database_restore_failed",
+		Run: func(_ context.Context, cmd *controlv1.Command, result *controlv1.CommandResult) error {
+			if request := cmd.GetDatabaseImportInspect(); request != nil {
+				inspected, err := u.inspectImport(request)
+				if err != nil {
+					return control.Fail("database_import_inspect_failed", err.Error())
+				}
+				result.Payload = &controlv1.CommandResult_DatabaseImportInspect{DatabaseImportInspect: inspected}
+				return nil
+			}
+			restored, err := u.restoreDatabase(cmd.GetDatabaseRestore(), modeImportHostFile)
 			if err != nil {
 				return err
 			}

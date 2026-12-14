@@ -87,6 +87,7 @@ func NewInternalAPI(registry *ConnectionRegistry, token string) http.Handler {
 		"/v1/commands/database.dump":                 jsonRoute(a, defaultBodyLimit, databaseDump),
 		"/v1/commands/database.restore":              jsonRoute(a, defaultBodyLimit, databaseRestore),
 		"/v1/commands/database.import":               jsonRoute(a, defaultBodyLimit, databaseImport),
+		"/v1/commands/database.import.inspect":       jsonRoute(a, defaultBodyLimit, databaseImportInspect),
 		"/v1/transfers":                              jsonRoute(a, defaultBodyLimit, transferRegister),
 		"/v1/commands/workload.exec":                 jsonRoute(a, defaultBodyLimit, workloadExec),
 		"/v1/terminals":                              jsonRoute(a, defaultBodyLimit, terminalOpen),

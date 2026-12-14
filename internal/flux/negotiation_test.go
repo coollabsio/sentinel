@@ -115,7 +115,11 @@ func TestNegotiatesTheContainerLogsCapabilityWhenGranted(t *testing.T) {
 }
 
 func TestSupportsEveryCapabilityOfTheRustFlux(t *testing.T) {
-	if len(supportedCapabilities) != 15+19+18+10+3+10+2 {
+	if len(supportedCapabilities) != 15+19+18+10+4+10+2 {
 		t.Fatalf("%d capabilities", len(supportedCapabilities))
 	}
+}
+
+func TestNegotiatesTheDatabaseImportHostFileCapabilityWhenGranted(t *testing.T) {
+	assertNegotiates(t, protocol.CapabilityDatabaseImportHostFile)
 }
