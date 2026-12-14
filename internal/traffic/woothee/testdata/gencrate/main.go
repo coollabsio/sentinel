@@ -4,6 +4,9 @@
 //	go run ./internal/traffic/woothee/testdata/gencrate \
 //	  ~/.cargo/registry/src/index.crates.io-*/woothee-0.13.0/tests \
 //	  > internal/traffic/woothee/crate_cases_test.go
+//
+// Without a Cargo cache, extract the crate from
+// https://crates.io/api/v1/crates/woothee/0.13.0/download and pass that path.
 package main
 
 import (

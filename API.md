@@ -5,17 +5,19 @@ Sentinel provides a REST API for retrieving system and Docker container metrics.
 ## OpenAPI specification (source of truth)
 
 The full API is described in [`openapi.json`](./openapi.json). The file is
-**generated from the route annotations in code**: a test fails in CI when the
-file and the code do not match, so it can never drift from the implementation.
-Sentinel does not serve the spec or a docs UI at runtime.
+edited by hand. `TestOpenapiJsonIsUpToDate` in `internal/api` fails in CI when
+the router paths and the `openapi.json` paths differ, or when `info.version`
+differs from the release version. Sentinel does not serve the spec or a docs UI
+at runtime.
 
 To browse it, open `openapi.json` in any OpenAPI tool, for example
 <https://editor.swagger.io>, Scalar, Postman, or Insomnia.
 
-To regenerate it after you change a route:
+When you add or change a route, edit `openapi.json` in the same change. Then
+run the check:
 
 ```bash
-cargo run -p api --features traffic --example openapi   # or: just openapi
+just openapi   # go test ./internal/api -run '^TestOpenapi'
 ```
 
 ## Authentication
@@ -31,14 +33,13 @@ Authorization: Bearer YOUR_TOKEN_HERE
 
 ## Conditional routes
 
-Some documented routes are only served under specific build/runtime
+Some documented routes are served only under a specific runtime
 configuration and return `404` otherwise (their descriptions say so too):
 
 - **Traffic Analytics** (`/api/traffic/*`, `/api/app/{uuid}/traffic/*`,
   `/api/resource/{uuid}/traffic/*`):
-  require a binary built with the `traffic` Cargo feature **and**
-  `TRAFFIC_ENABLED=true` at runtime. Release and Docker builds always include
-  the feature.
+  require `TRAFFIC_ENABLED=true` at runtime. Every build includes the traffic
+  code.
 - **`/api/stats`**: only served when `DEBUG=true`.
 
 ## Date/Time format
