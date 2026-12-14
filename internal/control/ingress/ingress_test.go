@@ -585,16 +585,41 @@ func TestRendersLocalUpstreamsFirstWithPassiveHealthAndRoundRobin(t *testing.T) 
 	}
 }
 
-func TestARouteWithoutUpstreamsReturns502AndUnknownHosts404(t *testing.T) {
-	rendered := config(t, []storedRoute{stored("app.example.com", "web", 3000)}, []liveEndpoint{endpoint("api", "10.240.0.2", "100.64.0.5")})
-	routes := at(rendered, "apps", "http", "servers", "ingress", "routes").([]any)
-	equalJSON(t, at(routes[0], "handle"), `[{"handler":"static_response","status_code":502,"headers":{"Content-Type":["text/plain; charset=utf-8"]},"body":"No healthy upstream\n"}]`)
-	fallback := routes[len(routes)-1]
-	if _, ok := fallback.(map[string]any)["match"]; ok {
-		t.Fatal("the fallback must match everything")
-	}
-	if at(fallback, "handle", 0, "status_code") != float64(404) || at(fallback, "terminal") != true {
-		t.Fatalf("fallback %v", fallback)
+func TestARouteWithoutUpstreamsShowsThe503PageAndUnknownHostsThe404Page(t *testing.T) {
+	certificate := loadedCertificate{host: "app.example.com", certificateFile: "/c.crt", keyFile: "/c.key", fingerprint: "fp"}
+	// HTTP is allowed, so both servers serve the route.
+	app := stored("app.example.com", "web", 3000)
+	app.allowHTTP = true
+	rendered := decode(t, renderCaddyConfig([]storedRoute{app}, []liveEndpoint{endpoint("api", "10.240.0.2", "100.64.0.5")}, "10.240.0.2", nil, []loadedCertificate{certificate}))
+	for _, name := range []string{"ingress", "ingress_tls"} {
+		server := at(rendered, "apps", "http", "servers", name)
+		routes := at(server, "routes").([]any)
+		equalJSON(t, at(routes[len(routes)-2], "handle"), `[{"handler":"error","status_code":503}]`)
+		fallback := routes[len(routes)-1]
+		if _, ok := fallback.(map[string]any)["match"]; ok {
+			t.Fatal("the fallback must match everything")
+		}
+		equalJSON(t, at(fallback, "handle"), `[{"handler":"error","status_code":404}]`)
+		errorRoutes := at(server, "errors", "routes").([]any)
+		for index, want := range []struct {
+			expression string
+			status     float64
+			heading    string
+		}{
+			{"{http.error.status_code} == 404", 404, "<h1>There is no site at this address</h1>"},
+			{"{http.error.status_code} in [502, 503, 504]", 503, "<h1>This site is not available at the moment</h1>"},
+		} {
+			route := errorRoutes[index]
+			page := at(route, "handle", 0)
+			if at(route, "match", 0, "expression") != want.expression || at(page, "status_code") != want.status {
+				t.Fatalf("%s error route %d: %v", name, index, route)
+			}
+			equalJSON(t, at(page, "headers"), `{"Cache-Control":["no-store"],"Content-Type":["text/html; charset=utf-8"]}`)
+			body := at(page, "body").(string)
+			if !strings.Contains(body, want.heading) || !strings.Contains(body, "location.hostname") {
+				t.Fatalf("%s error page %d does not show the heading and the host", name, index)
+			}
+		}
 	}
 }
 

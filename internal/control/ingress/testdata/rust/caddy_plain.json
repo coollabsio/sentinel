@@ -12,6 +12,56 @@
           "automatic_https": {
             "disable": true
           },
+          "errors": {
+            "routes": [
+              {
+                "handle": [
+                  {
+                    "body": "<errorpages/404.html>",
+                    "handler": "static_response",
+                    "headers": {
+                      "Cache-Control": [
+                        "no-store"
+                      ],
+                      "Content-Type": [
+                        "text/html; charset=utf-8"
+                      ]
+                    },
+                    "status_code": 404
+                  }
+                ],
+                "match": [
+                  {
+                    "expression": "{http.error.status_code} == 404"
+                  }
+                ],
+                "terminal": true
+              },
+              {
+                "handle": [
+                  {
+                    "body": "<errorpages/503.html>",
+                    "handler": "static_response",
+                    "headers": {
+                      "Cache-Control": [
+                        "no-store"
+                      ],
+                      "Content-Type": [
+                        "text/html; charset=utf-8"
+                      ]
+                    },
+                    "status_code": 503
+                  }
+                ],
+                "match": [
+                  {
+                    "expression": "{http.error.status_code} in [502, 503, 504]"
+                  }
+                ],
+                "terminal": true
+              }
+            ]
+          },
           "listen": [
             ":80"
           ],
@@ -347,14 +397,8 @@
             {
               "handle": [
                 {
-                  "body": "No healthy upstream\n",
-                  "handler": "static_response",
-                  "headers": {
-                    "Content-Type": [
-                      "text/plain; charset=utf-8"
-                    ]
-                  },
-                  "status_code": 502
+                  "handler": "error",
+                  "status_code": 503
                 }
               ],
               "match": [
@@ -474,13 +518,7 @@
             {
               "handle": [
                 {
-                  "body": "Not Found\n",
-                  "handler": "static_response",
-                  "headers": {
-                    "Content-Type": [
-                      "text/plain; charset=utf-8"
-                    ]
-                  },
+                  "handler": "error",
                   "status_code": 404
                 }
               ],

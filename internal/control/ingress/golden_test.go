@@ -69,6 +69,16 @@ func richEndpoints() []liveEndpoint {
 	}
 }
 
+// withPageMarkers replaces the bodies of the error pages with their file
+// names, so the golden files do not repeat the pages.
+func withPageMarkers(config []byte) string {
+	out := string(config)
+	for file, page := range map[string]string{"errorpages/404.html": notFoundPage, "errorpages/503.html": unavailablePage} {
+		out = strings.ReplaceAll(out, string(appendString(nil, page)), string(appendString(nil, "<"+file+">")))
+	}
+	return out
+}
+
 func TestCaddyConfigMatchesRust(t *testing.T) {
 	challenges := []challenge{
 		{"secure.example.com", "tok-b", "tok-b.thumb"},
@@ -86,13 +96,18 @@ func TestCaddyConfigMatchesRust(t *testing.T) {
 	}
 	for _, c := range []struct {
 		file string
-		got  []byte
+		got  string
 	}{
-		{"caddy_rich.json", renderCaddyConfig(richRoutes(), richEndpoints(), "10.240.0.2", challenges, certificates)},
-		{"caddy_plain.json", renderCaddyConfig(richRoutes(), richEndpoints(), "10.240.0.2", nil, nil)},
-		{"bootstrap.json", bootstrapConfig()},
+		{"caddy_rich.json", withPageMarkers(renderCaddyConfig(richRoutes(), richEndpoints(), "10.240.0.2", challenges, certificates))},
+		{"caddy_plain.json", withPageMarkers(renderCaddyConfig(richRoutes(), richEndpoints(), "10.240.0.2", nil, nil))},
+		{"bootstrap.json", withPageMarkers(bootstrapConfig())},
 	} {
-		if want := golden(t, c.file); string(c.got) != want {
+		if os.Getenv("UPDATE_GOLDEN") == "1" {
+			if err := os.WriteFile(filepath.Join("testdata", "rust", c.file), []byte(c.got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if want := golden(t, c.file); c.got != want {
 			t.Errorf("%s differs from Rust:\n%s", c.file, c.got)
 		}
 	}

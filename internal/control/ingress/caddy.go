@@ -2,6 +2,7 @@ package ingress
 
 import (
 	"cmp"
+	_ "embed"
 	"errors"
 	"fmt"
 	"maps"
@@ -32,10 +33,58 @@ const (
 	ingressUser      = "coolify-ingress"
 	ingressHome      = "/var/lib/coolify-ingress"
 
-	noUpstreamBody     = "No healthy upstream\n"
-	notFoundBody       = "Not Found\n"
 	invalidOptionsBody = "The proxy options of this route are invalid\n"
 )
+
+// The error pages are the rendered Coolify view resources/views/proxy/error-page.blade.php
+// (status 404 and 503), so a cluster shows the same pages as the v4 proxy. A
+// script on the page shows the requested host. When the view changes, render
+// it again and replace these files.
+var (
+	//go:embed errorpages/404.html
+	notFoundPage string
+	//go:embed errorpages/503.html
+	unavailablePage string
+)
+
+// errorPage sends an error page. Caddy replaces known placeholders in the
+// body; the pages contain none.
+func errorPage(status int, page string) obj {
+	return obj{
+		"handler":     "static_response",
+		"status_code": status,
+		"headers": obj{
+			"Cache-Control": []any{"no-store"},
+			"Content-Type":  []any{"text/html; charset=utf-8"},
+		},
+		"body": page,
+	}
+}
+
+// httpError makes Caddy handle the request as an error with status, so the
+// error routes of the server send the page once for all routes.
+func httpError(status int) obj {
+	return obj{"handler": "error", "status_code": status}
+}
+
+// errorRoutes send the 404 page for a request that no route serves, and the
+// 503 page when a route has no live upstream or reverse_proxy cannot reach
+// one (502, 503, 504). Other errors, for example 401 of basic auth, keep
+// their status and an empty body.
+func errorRoutes() obj {
+	return obj{"routes": []any{
+		obj{
+			"match":    []any{obj{"expression": "{http.error.status_code} == 404"}},
+			"handle":   []any{errorPage(404, notFoundPage)},
+			"terminal": true,
+		},
+		obj{
+			"match":    []any{obj{"expression": "{http.error.status_code} in [502, 503, 504]"}},
+			"handle":   []any{errorPage(503, unavailablePage)},
+			"terminal": true,
+		},
+	}}
+}
 
 func staticResponse(status int, body string) obj {
 	return obj{
@@ -147,8 +196,10 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 			for _, address := range upstreams[[2]string{route.namespace, route.workloadID}] {
 				dials = append(dials, obj{"dial": fmt.Sprintf("%s:%d", address.address, route.port)})
 			}
+			// A stopped or not yet deployed workload keeps its route, so
+			// its host answers 503, not 404.
 			if len(dials) == 0 {
-				handle = append(handle, staticResponse(502, noUpstreamBody))
+				handle = append(handle, httpError(503))
 			} else {
 				proxy := obj{
 					"handler":   "reverse_proxy",
@@ -179,7 +230,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 		add(route, obj{"match": []any{matcher}, "handle": handle, "terminal": true})
 	}
 	notFound := func() obj {
-		return obj{"handle": []any{staticResponse(404, notFoundBody)}, "terminal": true}
+		return obj{"handle": []any{httpError(404)}, "terminal": true}
 	}
 
 	sortedChallenges := slices.Clone(challenges)
@@ -216,6 +267,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 			"listen":          []any{":80"},
 			"automatic_https": obj{"disable": true},
 			"routes":          plain,
+			"errors":          errorRoutes(),
 		},
 	}
 	apps := obj{}
@@ -233,6 +285,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 			"automatic_https":         obj{"disable": true},
 			"tls_connection_policies": []any{obj{}},
 			"routes":                  encrypted,
+			"errors":                  errorRoutes(),
 		}
 		loaded := slices.Clone(certificates)
 		slices.SortFunc(loaded, compareLoaded)
