@@ -67,7 +67,7 @@ func (s *Store) Cleanup(retentionDays uint32, nowMs int64) (uint64, error) {
 			if tenth == nil {
 				continue
 			}
-			n, err := exec(c, fmt.Sprintf("DELETE FROM %s WHERE time < ?1", table), min(cutoff, *tenth))
+			n, err := exec(c, fmt.Sprintf("DELETE FROM %s WHERE %s AND time < ?1", table, inContainerIDs(table)), min(cutoff, *tenth))
 			if err != nil {
 				return err
 			}
@@ -180,12 +180,28 @@ func tenthNewestTime(q querier, table string) (*int64, error) {
          ORDER BY time DESC LIMIT 1 OFFSET 9`, table))
 }
 
+// inContainerIDs limits a per-container table to its container ids, so a
+// time range uses the (container_id, time) primary key once per container.
+// A bare time range on these tables, which have no time index, reads the
+// whole table. The ids come from the primary key, one seek per container.
+func inContainerIDs(table string) string {
+	return fmt.Sprintf(`container_id IN (WITH RECURSIVE ids(id) AS (
+             SELECT MIN(container_id) FROM %[1]s
+             UNION ALL
+             SELECT (SELECT MIN(container_id) FROM %[1]s WHERE container_id > ids.id)
+             FROM ids WHERE ids.id IS NOT NULL
+         ) SELECT id FROM ids WHERE id IS NOT NULL)`, table)
+}
+
 // bucketTable rewrites every row of table older than cutoff (and at or after
 // the previous cutoff) as one row per minute bucket, keyed on (bucket, entity)
 // when entity is set, each column replaced by its bucket mean. It returns the
 // number of raw rows it replaced.
 func bucketTable(tx querier, table, entity string, cols []string, lowerPredicate string, cutoff int64) (int64, error) {
 	colList := strings.Join(cols, ", ")
+	if slices.Contains(perContainerTables, table) {
+		lowerPredicate = inContainerIDs(table) + " AND " + lowerPredicate
+	}
 	var create, insert string
 	if entity == "" {
 		create = fmt.Sprintf(`CREATE TEMP TABLE _ds AS

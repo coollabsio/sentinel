@@ -386,10 +386,12 @@ func run() error {
 	// Directories whose page cache releaseMemory drops.
 	cacheDirs := []string{filepath.Dir(cfg.MetricsFile), cfg.LogArchive.Dir}
 
-	// Retention: cleanup and downsample daily, with one pass at startup.
+	// Retention: cleanup and downsample every hour, with one pass at startup.
+	// Each pass reads the raw rows that aged since the last one, so an
+	// hourly pass reads about 7 MB where a daily one read most of the file.
 	retentionDays := cfg.CollectorRetentionPeriodDays
 	tasks.spawn(false, func() error {
-		return every(ctx, 24*time.Hour, func() {
+		return every(ctx, time.Hour, func() {
 			deleted, collapsed, pagesReleased, commandsDeleted, err := retentionPass(st, journal, retentionDays)
 			// The pass reads most of the database; drop that cache now, not at
 			// the next releaseMemory tick.
