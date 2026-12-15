@@ -383,11 +383,17 @@ func run() error {
 		tasks.spawn(true, func() error { client.Run(ctx, all.Build); return nil })
 	}
 
+	// Directories whose page cache releaseMemory drops.
+	cacheDirs := []string{filepath.Dir(cfg.MetricsFile), cfg.LogArchive.Dir}
+
 	// Retention: cleanup and downsample daily, with one pass at startup.
 	retentionDays := cfg.CollectorRetentionPeriodDays
 	tasks.spawn(false, func() error {
 		return every(ctx, 24*time.Hour, func() {
 			deleted, collapsed, pagesReleased, commandsDeleted, err := retentionPass(st, journal, retentionDays)
+			// The pass reads most of the database; drop that cache now, not at
+			// the next releaseMemory tick.
+			releaseMemory(cacheDirs...)
 			if err != nil {
 				slog.Warn("retention pass failed", "error", err)
 				return
@@ -403,7 +409,6 @@ func run() error {
 
 	// Sentinel does not need its files in RAM, so it gives their page cache
 	// back to the kernel. A query reads from disk again, which is fast enough.
-	cacheDirs := []string{filepath.Dir(cfg.MetricsFile), cfg.LogArchive.Dir}
 	tasks.spawn(false, func() error {
 		return every(ctx, releaseMemoryPeriod, func() { releaseMemory(cacheDirs...) })
 	})
