@@ -38,6 +38,10 @@ import (
 
 const shutdownGrace = 5 * time.Second
 
+// releaseMemoryPeriod is how often Sentinel gives its free heap and the page
+// cache of its files back to the kernel.
+const releaseMemoryPeriod = time.Minute
+
 func main() {
 	parsed, exit := parseCLI(os.Args[1:])
 	if exit != nil {
@@ -52,6 +56,7 @@ func main() {
 		}
 		return
 	}
+	limitRuntime()
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "sentinel: %s\n", err)
 		os.Exit(1)
@@ -395,6 +400,13 @@ func run() error {
 	if analytics != nil {
 		startTraffic(ctx, tasks, cfg, analytics, attribution)
 	}
+
+	// Sentinel does not need its files in RAM, so it gives their page cache
+	// back to the kernel. A query reads from disk again, which is fast enough.
+	cacheDirs := []string{filepath.Dir(cfg.MetricsFile), cfg.LogArchive.Dir}
+	tasks.spawn(false, func() error {
+		return every(ctx, releaseMemoryPeriod, func() { releaseMemory(cacheDirs...) })
+	})
 
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)

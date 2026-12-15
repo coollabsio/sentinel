@@ -259,11 +259,11 @@ func fileDSN(path, query string) string {
 }
 
 // readerConns is the number of read-only connections of a file-backed store.
-// One connection serializes every API read; modernc's SQLite runs a query
-// several times slower than the C library, so one reader caps concurrent
-// reads well below the Rust build. Each connection adds up to cacheSizeKiB of
-// page cache.
-const readerConns = 4
+// Each connection costs about 1 MB of SQLite memory that never shrinks. One
+// reader serializes the API reads: with a 2-day database, a history query
+// takes the same time, but 10 concurrent callers get 125 instead of 300
+// history responses per second, which is far more than Coolify asks for.
+const readerConns = 1
 
 // readers lends read-only connections, one per caller at a time.
 type readers chan *conn
