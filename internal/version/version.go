@@ -3,7 +3,7 @@ package version
 
 // Package is the release version (Rust: CARGO_PKG_VERSION). It is fixed per
 // release: openapi.json info.version and the release process read it.
-const Package = "1.2.6"
+const Package = "1.2.7"
 
 // Version is the build version shown by --version, in logs and by
 // /api/version (Rust: config::VERSION). Dev builds override it with
