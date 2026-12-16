@@ -429,6 +429,9 @@ type ingressReconcileRequest struct {
 	ACMEDirectoryURL string   `json:"acme_directory_url,default"`
 	IngressPublicIPs []string `json:"ingress_public_ips,default"`
 	ACMECAPEM        string   `json:"acme_ca_pem,default"`
+	// The public addresses of v4 servers that forward moved domains to the
+	// cluster (decision 0041 of Coolify).
+	TrustedForwardIPs []string `json:"trusted_forward_ips,default"`
 }
 
 // ingressReconcile forwards the HTTP ingress state, route table and internal
@@ -472,20 +475,24 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 	if len(tlsPreviousKey) > 0 {
 		needed = append(needed, protocol.CapabilityIngressTLSRotation)
 	}
+	if len(request.TrustedForwardIPs) > 0 {
+		needed = append(needed, protocol.CapabilityIngressTrustedForwards)
+	}
 	if err := a.requireCapabilities(request.ServerID, needed); err != nil {
 		return nil, err
 	}
 	payload := &v1.IngressReconcileRequest{
-		Enabled:          request.Enabled,
-		CaddyVersion:     request.CaddyVersion,
-		Revision:         request.Revision,
-		TlsEnabled:       request.TLSEnabled,
-		TlsKey:           tlsKey,
-		TlsPreviousKey:   tlsPreviousKey,
-		TlsIssuer:        request.TLSIssuer,
-		AcmeDirectoryUrl: request.ACMEDirectoryURL,
-		IngressPublicIps: request.IngressPublicIPs,
-		AcmeCaPem:        request.ACMECAPEM,
+		Enabled:           request.Enabled,
+		CaddyVersion:      request.CaddyVersion,
+		Revision:          request.Revision,
+		TlsEnabled:        request.TLSEnabled,
+		TlsKey:            tlsKey,
+		TlsPreviousKey:    tlsPreviousKey,
+		TlsIssuer:         request.TLSIssuer,
+		AcmeDirectoryUrl:  request.ACMEDirectoryURL,
+		IngressPublicIps:  request.IngressPublicIPs,
+		AcmeCaPem:         request.ACMECAPEM,
+		TrustedForwardIps: request.TrustedForwardIPs,
 	}
 	for _, route := range request.Routes {
 		payload.Routes = append(payload.Routes, &v1.IngressRoute{

@@ -132,7 +132,7 @@ func TestStoredOptionsWithUnknownOrInvalidFieldsFail(t *testing.T) {
 }
 
 func TestRendersFixedHandlersInOrder(t *testing.T) {
-	handlers := decode(t, prettyJSON(testOptions().handlers(true)))
+	handlers := decode(t, prettyJSON(testOptions().handlers(true, "remote_ip")))
 	if got := handlerNames(t, handlers); !reflect.DeepEqual(got, []string{"subroute", "authentication", "headers", "headers", "encode"}) {
 		t.Fatalf("handlers %v", got)
 	}
@@ -142,7 +142,7 @@ func TestRendersFixedHandlersInOrder(t *testing.T) {
 	equalJSON(t, at(handlers, 1, "providers", "http_basic", "hash", "algorithm"), `"bcrypt"`)
 	equalJSON(t, at(handlers, 3, "request", "set", "X-Team"), `["a b"]`)
 	equalJSON(t, at(handlers, 3, "response"), `{"set":{"Strict-Transport-Security":["max-age=31536000"]},"deferred":true}`)
-	if len((routeOptions{}).handlers(false)) != 0 {
+	if len((routeOptions{}).handlers(false, "remote_ip")) != 0 {
 		t.Fatal("no options, no handlers")
 	}
 }

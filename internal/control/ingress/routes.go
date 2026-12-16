@@ -169,6 +169,9 @@ func validateRequest(request *controlv1.IngressReconcileRequest) error {
 	if err := validateTLSRequest(request); err != nil {
 		return err
 	}
+	if err := validateTrustedForwards(request); err != nil {
+		return err
+	}
 	// Disabling must keep working after a Sentinel upgrade changed the pin.
 	versionAccepted := request.GetCaddyVersion() == CaddyVersion || (!request.GetEnabled() && request.GetCaddyVersion() == "")
 	if !versionAccepted {

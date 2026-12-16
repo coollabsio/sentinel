@@ -135,6 +135,13 @@ type hostRoutes struct {
 // served on 443 and redirected there from 80 unless it allows HTTP; other
 // hosts stay on 80. reverse_proxy passes the client's Host header through.
 func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNodeIP string, challenges []challenge, certificates []loadedCertificate) []byte {
+	return renderCaddyConfigTrusting(routes, endpoints, localNodeIP, challenges, certificates, nil)
+}
+
+// renderCaddyConfigTrusting renders the configuration; both servers take the
+// client address from X-Forwarded-For when the request comes from one of the
+// trusted forwarding addresses (decision 0041 of Coolify).
+func renderCaddyConfigTrusting(routes []storedRoute, endpoints []liveEndpoint, localNodeIP string, challenges []challenge, certificates []loadedCertificate, trustedForwards []string) []byte {
 	upstreams := map[[2]string][]upstream{}
 	for _, endpoint := range endpoints {
 		key := [2]string{endpoint.namespace, endpoint.workloadID}
@@ -156,6 +163,10 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 		upstreams[key] = slices.CompactFunc(addresses, func(a, b upstream) bool { return a.address == b.address })
 	}
 
+	ipMatcher := "remote_ip"
+	if len(trustedForwards) > 0 {
+		ipMatcher = "client_ip"
+	}
 	secure := map[string]bool{}
 	for _, certificate := range certificates {
 		secure[certificate.host] = true
@@ -194,7 +205,7 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 				})
 				continue
 			}
-			handle = append(handle, options.handlers(route.noindex)...)
+			handle = append(handle, options.handlers(route.noindex, ipMatcher)...)
 			// Maintenance wins over the workload, also one without a live
 			// upstream.
 			if options.maintenance {
@@ -311,6 +322,12 @@ func renderCaddyConfig(routes []storedRoute, endpoints []liveEndpoint, localNode
 			})
 		}
 		apps["tls"] = obj{"certificates": obj{"load_files": files}}
+	}
+	if len(trustedForwards) > 0 {
+		for _, server := range servers {
+			server.(obj)["trusted_proxies"] = obj{"source": "static", "ranges": anyStrings(trustedForwards)}
+			server.(obj)["client_ip_headers"] = []any{"X-Forwarded-For"}
+		}
 	}
 	apps["http"] = obj{"servers": servers}
 

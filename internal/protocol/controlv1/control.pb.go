@@ -6457,8 +6457,14 @@ type IngressReconcileRequest struct {
 	// its private key. Empty otherwise. Only with `tls_enabled`
 	// (`ingress.tls_rotation.v1`).
 	TlsPreviousKey []byte `protobuf:"bytes,12,opt,name=tls_previous_key,json=tlsPreviousKey,proto3" json:"tls_previous_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The public IPv4 or IPv6 addresses of v4 servers whose proxy forwards
+	// moved domains to the cluster (decision 0041 of Coolify). Caddy trusts the
+	// X-Forwarded-For header only from them, so the workload and the IP allow
+	// list see the client address. Empty trusts no proxy
+	// (`ingress.trusted_forwards.v1`).
+	TrustedForwardIps []string `protobuf:"bytes,13,rep,name=trusted_forward_ips,json=trustedForwardIps,proto3" json:"trusted_forward_ips,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *IngressReconcileRequest) Reset() {
@@ -6571,6 +6577,13 @@ func (x *IngressReconcileRequest) GetAcmeCaPem() string {
 func (x *IngressReconcileRequest) GetTlsPreviousKey() []byte {
 	if x != nil {
 		return x.TlsPreviousKey
+	}
+	return nil
+}
+
+func (x *IngressReconcileRequest) GetTrustedForwardIps() []string {
+	if x != nil {
+		return x.TrustedForwardIps
 	}
 	return nil
 }
@@ -11676,7 +11689,7 @@ const file_control_proto_rawDesc = "" +
 	"bundle_pem\x18\x02 \x01(\tR\tbundlePem\"`\n" +
 	"\x17TrustBundleUpdateResult\x12+\n" +
 	"\x11installed_version\x18\x01 \x01(\x04R\x10installedVersion\x12\x18\n" +
-	"\achanged\x18\x02 \x01(\bR\achanged\"\xf7\x03\n" +
+	"\achanged\x18\x02 \x01(\bR\achanged\"\xa7\x04\n" +
 	"\x17IngressReconcileRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12#\n" +
 	"\rcaddy_version\x18\x02 \x01(\tR\fcaddyVersion\x12\x1a\n" +
@@ -11692,7 +11705,8 @@ const file_control_proto_rawDesc = "" +
 	"\x12ingress_public_ips\x18\n" +
 	" \x03(\tR\x10ingressPublicIps\x12\x1e\n" +
 	"\vacme_ca_pem\x18\v \x01(\tR\tacmeCaPem\x12(\n" +
-	"\x10tls_previous_key\x18\f \x01(\fR\x0etlsPreviousKey\"a\n" +
+	"\x10tls_previous_key\x18\f \x01(\fR\x0etlsPreviousKey\x12.\n" +
+	"\x13trusted_forward_ips\x18\r \x03(\tR\x11trustedForwardIps\"a\n" +
 	"\fWorkloadName\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vworkload_id\x18\x02 \x01(\tR\n" +

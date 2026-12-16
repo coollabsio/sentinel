@@ -55,6 +55,12 @@ const (
 	// Stores a certificate that another proxy obtained on the certificate
 	// issuer (decision 0041 of Coolify).
 	CapabilityIngressCertificateImport = "ingress.certificate.import.v1"
+	// `ingress.reconcile.v1` accepts trusted_forward_ips: Caddy reads the
+	// client address from X-Forwarded-For only when the request comes from one
+	// of them (decision 0041 of Coolify). Not a command: an older Sentinel
+	// ignores the field, and the workload sees the address of the forwarding
+	// v4 server.
+	CapabilityIngressTrustedForwards = "ingress.trusted_forwards.v1"
 	// `network.firewall.reconcile.v1` accepts `published_ports`, translated in
 	// `table ip coolify_cluster_nat` (decision 0016). Not a command.
 	CapabilityFirewallPublishedPorts = "network.firewall.published_ports.v1"
@@ -299,7 +305,7 @@ var ExecCapabilities = [2]string{
 	CapabilityWorkloadTerminal,
 }
 
-var NetworkCapabilities = [20]string{
+var NetworkCapabilities = [21]string{
 	CapabilityClusterLeave,
 	CapabilityWireguardKeyEnsure,
 	CapabilityWireguardInspect,
@@ -316,6 +322,7 @@ var NetworkCapabilities = [20]string{
 	CapabilityIngressStickySessions,
 	CapabilityIngressMaintenance,
 	CapabilityIngressCertificateImport,
+	CapabilityIngressTrustedForwards,
 	CapabilityFirewallPublishedPorts,
 	CapabilityFirewallIngressProcess,
 	CapabilityFirewallOutbound,

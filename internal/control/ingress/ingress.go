@@ -164,6 +164,9 @@ func (i *Ingress) reconcile(request *controlv1.IngressReconcileRequest) (*contro
 	if err := applyTLS(root, request); err != nil {
 		return nil, err
 	}
+	if err := applyTrustedForwards(root, request); err != nil {
+		return nil, err
+	}
 	if err := host.AtomicWrite(stateFile(root), []byte("enabled "+CaddyVersion+"\n"), 0o600); err != nil {
 		return nil, err
 	}
@@ -190,6 +193,9 @@ func remove(root string) error {
 	}
 	_ = removeEmptyDir(filepath.Join(root, configDir))
 	if err := removeTLS(root); err != nil {
+		return err
+	}
+	if err := removeTrustedForwards(root); err != nil {
 		return err
 	}
 	if onHost {
@@ -450,7 +456,7 @@ func (i *Ingress) renderOnce(state *renderState, load loadFunc) (renderOutcome, 
 			return renderOutcome{}, err
 		}
 	}
-	config := renderCaddyConfig(routes.routes, endpoints, owner, challenges, certificates)
+	config := renderCaddyConfigTrusting(routes.routes, endpoints, owner, challenges, certificates, readTrustedForwards(root))
 	outcome, err := applyConfig(root, config, state, load)
 	if err != nil {
 		return renderOutcome{}, err

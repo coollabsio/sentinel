@@ -474,14 +474,16 @@ func escapePlaceholders(text string) string {
 
 // handlers are the Caddy handlers before the proxy, in the order of decision
 // 0031: IP allow list, basic auth, then the headers. noindex is a response
-// header before the headers of the user.
-func (o routeOptions) handlers(noindex bool) []any {
+// header before the headers of the user. ipMatcher is "remote_ip", or
+// "client_ip" when Caddy trusts forwarding proxies, so the allow list checks
+// the forwarded client address.
+func (o routeOptions) handlers(noindex bool, ipMatcher string) []any {
 	var handlers []any
 	if len(o.allowedIPs) > 0 {
 		handlers = append(handlers, obj{
 			"handler": "subroute",
 			"routes": []any{obj{
-				"match":  []any{obj{"not": []any{obj{"remote_ip": obj{"ranges": anyStrings(o.allowedIPs)}}}}},
+				"match":  []any{obj{"not": []any{obj{ipMatcher: obj{"ranges": anyStrings(o.allowedIPs)}}}}},
 				"handle": []any{staticResponse(403, "Forbidden\n")},
 			}},
 		})

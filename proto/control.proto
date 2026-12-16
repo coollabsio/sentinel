@@ -691,6 +691,12 @@ message IngressReconcileRequest {
   // its private key. Empty otherwise. Only with `tls_enabled`
   // (`ingress.tls_rotation.v1`).
   bytes tls_previous_key = 12;
+  // The public IPv4 or IPv6 addresses of v4 servers whose proxy forwards
+  // moved domains to the cluster (decision 0041 of Coolify). Caddy trusts the
+  // X-Forwarded-For header only from them, so the workload and the IP allow
+  // list see the client address. Empty trusts no proxy
+  // (`ingress.trusted_forwards.v1`).
+  repeated string trusted_forward_ips = 13;
 }
 
 // An internal DNS name, `<name>.<namespace>.coolify.internal`, of a workload.

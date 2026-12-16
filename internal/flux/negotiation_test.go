@@ -115,7 +115,7 @@ func TestNegotiatesTheContainerLogsCapabilityWhenGranted(t *testing.T) {
 }
 
 func TestSupportsEveryCapabilityOfTheRustFlux(t *testing.T) {
-	if len(supportedCapabilities) != 15+20+18+10+4+10+2 {
+	if len(supportedCapabilities) != 15+21+18+10+4+10+2 {
 		t.Fatalf("%d capabilities", len(supportedCapabilities))
 	}
 }
