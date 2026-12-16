@@ -52,6 +52,9 @@ const (
 	// page (decision 0052 of Coolify). Not a command: an older Sentinel
 	// ignores the fields and would serve the workload.
 	CapabilityIngressMaintenance = "ingress.maintenance.v1"
+	// Stores a certificate that another proxy obtained on the certificate
+	// issuer (decision 0041 of Coolify).
+	CapabilityIngressCertificateImport = "ingress.certificate.import.v1"
 	// `network.firewall.reconcile.v1` accepts `published_ports`, translated in
 	// `table ip coolify_cluster_nat` (decision 0016). Not a command.
 	CapabilityFirewallPublishedPorts = "network.firewall.published_ports.v1"
@@ -296,7 +299,7 @@ var ExecCapabilities = [2]string{
 	CapabilityWorkloadTerminal,
 }
 
-var NetworkCapabilities = [19]string{
+var NetworkCapabilities = [20]string{
 	CapabilityClusterLeave,
 	CapabilityWireguardKeyEnsure,
 	CapabilityWireguardInspect,
@@ -312,6 +315,7 @@ var NetworkCapabilities = [19]string{
 	CapabilityIngressRouteOptions,
 	CapabilityIngressStickySessions,
 	CapabilityIngressMaintenance,
+	CapabilityIngressCertificateImport,
 	CapabilityFirewallPublishedPorts,
 	CapabilityFirewallIngressProcess,
 	CapabilityFirewallOutbound,

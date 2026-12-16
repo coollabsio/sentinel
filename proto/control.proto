@@ -128,6 +128,7 @@ message Command {
     ImageServeRequest image_serve = 52;
     ImageFetchRequest image_fetch = 53;
     DatabaseImportInspectRequest database_import_inspect = 54;
+    IngressCertificateImportRequest ingress_certificate_import = 55;
   }
   int64 expires_at_unix_ms = 20;
 }
@@ -189,6 +190,7 @@ message CommandResult {
     ImageServeResult image_serve = 52;
     ImageFetchResult image_fetch = 53;
     DatabaseImportInspectResult database_import_inspect = 54;
+    IngressCertificateImportResult ingress_certificate_import = 55;
     CommandError error = 20;
   }
 }
@@ -774,6 +776,34 @@ message IngressRoute {
   // sent as is (Caddy placeholders are not replaced). Empty: the default page
   // of Coolify. Only set when `maintenance` is set.
   string maintenance_page = 22;
+}
+
+// `ingress.certificate.import.v1`, sent to the certificate issuer of a
+// cluster: stores a certificate that another proxy obtained, for example the
+// v4 proxy of a resource that moved to the cluster (decision 0041 of
+// Coolify), so the ingress serves HTTPS before DNS changes. The issuer
+// renews it like its own certificate once the host resolves to an ingress
+// Node.
+//
+// Sentinel stores the certificate only when the key matches it, it is valid
+// for the host now, its chain verifies against the roots of the issuer, and
+// no stored certificate of the host expires later. A newer stored
+// certificate is not an error: `imported` is false. Not journaled, because
+// the request carries the private key.
+message IngressCertificateImportRequest {
+  // A routed host, as in `IngressRoute`.
+  string host = 1;
+  // The leaf certificate first, then the intermediates. At most 65536 bytes.
+  string certificate_pem = 2;
+  // PKCS #1, PKCS #8, or SEC 1. At most 16384 bytes.
+  string private_key_pem = 3;
+}
+
+message IngressCertificateImportResult {
+  bool imported = 1;
+  // The `NotAfter` of the imported certificate, or of the stored one when
+  // it expires later, in Unix seconds.
+  int64 not_after_unix = 2;
 }
 
 // A header that the ingress sets. The name is an HTTP token of at most 64

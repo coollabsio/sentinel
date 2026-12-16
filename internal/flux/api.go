@@ -71,6 +71,7 @@ func NewInternalAPI(registry *ConnectionRegistry, token string) http.Handler {
 		"/v1/commands/discovery.corrosion.inspect":   jsonRoute(a, defaultBodyLimit, corrosionInspect),
 		"/v1/commands/discovery.corrosion.reconcile": jsonRoute(a, defaultBodyLimit, corrosionReconcile),
 		"/v1/commands/ingress.reconcile":             jsonRoute(a, ingressReconcileBodyLimit, ingressReconcile),
+		"/v1/commands/ingress.certificate.import":    jsonRoute(a, defaultBodyLimit, ingressCertificateImport),
 		"/v1/commands/image.build":                   jsonRoute(a, defaultBodyLimit, imageBuild),
 		"/v1/commands/image.load":                    jsonRoute(a, defaultBodyLimit, imageLoad),
 		"/v1/commands/image.serve":                   jsonRoute(a, defaultBodyLimit, imageServe),

@@ -29,21 +29,22 @@ func roundTrip[M proto.Message](t *testing.T, message M, decoded M) {
 
 func TestNetworkCapabilitiesAreTypedAndVersioned(t *testing.T) {
 	capabilities := NetworkCapabilities[:]
-	if len(capabilities) != 19 {
+	if len(capabilities) != 20 {
 		t.Fatalf("len = %d", len(capabilities))
 	}
 	for capability, want := range map[string]string{
-		CapabilityPublishedPortsLocal:    "network.published_ports.local.v1",
-		CapabilityFirewallPublishedPorts: "network.firewall.published_ports.v1",
-		CapabilityFirewallIngressProcess: "network.firewall.ingress_process.v1",
-		CapabilityFirewallOutbound:       "network.firewall.outbound.v1",
-		CapabilityIngressReconcile:       "ingress.reconcile.v1",
-		CapabilityIngressTLS:             "ingress.tls.v1",
-		CapabilityIngressTLSRotation:     "ingress.tls_rotation.v1",
-		CapabilityIngressRoutesV2:        "ingress.routes.v2",
-		CapabilityIngressRouteOptions:    "ingress.route_options.v1",
-		CapabilityIngressStickySessions:  "ingress.sticky_sessions.v1",
-		CapabilityIngressMaintenance:     "ingress.maintenance.v1",
+		CapabilityPublishedPortsLocal:      "network.published_ports.local.v1",
+		CapabilityFirewallPublishedPorts:   "network.firewall.published_ports.v1",
+		CapabilityFirewallIngressProcess:   "network.firewall.ingress_process.v1",
+		CapabilityFirewallOutbound:         "network.firewall.outbound.v1",
+		CapabilityIngressReconcile:         "ingress.reconcile.v1",
+		CapabilityIngressTLS:               "ingress.tls.v1",
+		CapabilityIngressTLSRotation:       "ingress.tls_rotation.v1",
+		CapabilityIngressRoutesV2:          "ingress.routes.v2",
+		CapabilityIngressRouteOptions:      "ingress.route_options.v1",
+		CapabilityIngressStickySessions:    "ingress.sticky_sessions.v1",
+		CapabilityIngressMaintenance:       "ingress.maintenance.v1",
+		CapabilityIngressCertificateImport: "ingress.certificate.import.v1",
 	} {
 		if capability != want {
 			t.Errorf("%q != %q", capability, want)

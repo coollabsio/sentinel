@@ -541,3 +541,35 @@ func ingressReconcile(ctx context.Context, a *internalAPI, header http.Header, r
 		"tls_enabled":         value.TlsEnabled,
 	}, nil
 }
+
+type ingressCertificateImportRequest struct {
+	ServerID       string `json:"server_id"`
+	CommandID      string `json:"command_id"`
+	Host           string `json:"host"`
+	CertificatePEM string `json:"certificate_pem"`
+	PrivateKeyPEM  string `json:"private_key_pem"`
+}
+
+// ingressCertificateImport sends a certificate that another proxy obtained
+// to the certificate issuer of a cluster. Sentinel verifies and stores it.
+func ingressCertificateImport(ctx context.Context, a *internalAPI, header http.Header, request *ingressCertificateImportRequest) (any, error) {
+	result, err := a.dispatchNetwork(ctx, header, request.ServerID, request.CommandID, protocol.CapabilityIngressCertificateImport,
+		&v1.Command{Payload: &v1.Command_IngressCertificateImport{IngressCertificateImport: &v1.IngressCertificateImportRequest{
+			Host:           request.Host,
+			CertificatePem: request.CertificatePEM,
+			PrivateKeyPem:  request.PrivateKeyPEM,
+		}}})
+	if err != nil {
+		return nil, err
+	}
+	value := result.GetIngressCertificateImport()
+	if value == nil {
+		return nil, errInvalidSentinelResponse
+	}
+	return map[string]any{
+		"command_id":          request.CommandID,
+		"observed_at_unix_ms": result.ObservedAtUnixMs,
+		"imported":            value.Imported,
+		"not_after_unix":      value.NotAfterUnix,
+	}, nil
+}
