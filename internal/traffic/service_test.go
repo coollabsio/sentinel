@@ -141,6 +141,43 @@ func TestAutoDetectLocksInOnlyOnASuccessfulDetection(t *testing.T) {
 	eqInt(t, svc.processed.Load(), 1)
 }
 
+func TestUserAgentExclusionsApplyBeforeSamplingAndRollup(t *testing.T) {
+	traefik := traefikLine("/", 200, 0)
+	caddy := `{"ts":1786276800,"status":200,"duration":0.001,"coolify_app_id":"jc4wsgs","request":{"method":"GET","uri":"/","host":"app.example.com","proto":"HTTP/1.1","headers":{"User-Agent":["curl/8.4.0"]}}}`
+	for _, tc := range []struct {
+		proxy   string
+		line    string
+		missing string
+	}{
+		{"traefik", traefik, strings.Replace(traefik, `"request_User-Agent":"curl/8.4.0",`, "", 1)},
+		{"caddy", caddy, strings.Replace(caddy, `"User-Agent":["curl/8.4.0"]`, "", 1)},
+	} {
+		t.Run(tc.proxy, func(t *testing.T) {
+			cfg := testConfig(newLog(t), 1)
+			cfg.Traffic.ProxyType = tc.proxy
+			cfg.Traffic.ExcludedUserAgents = []string{"uptimerobot", "uptime-kuma"}
+			db := openStore(t)
+			svc := NewService(cfg, db, NoGeo{})
+			t.Cleanup(func() { _ = svc.tailer.Close() })
+
+			svc.processLine([]byte(strings.Replace(tc.line, "curl/8.4.0", "Mozilla/5.0 (UptimeRobot/2.0)", 1)))
+			svc.processLine([]byte(strings.Replace(tc.line, "curl/8.4.0", "UPTIME-KUMA/1.0", 1)))
+			eqInt(t, svc.sampleCount, 0, "excluded requests must leave the sampling budget available")
+			svc.processLine([]byte(tc.line))
+			svc.sampleThreshold = 0
+			svc.processLine([]byte(tc.missing))
+			svc.flush(svc.aggregator.TakeRollup(svc.currentBucket), svc.currentBucket)
+
+			eqInt(t, totalRequests(t, db), 2, "ordinary requests and requests without a User-Agent")
+			eqInt(t, svc.excluded.Load(), 2)
+			rows := must(db.BreakdownRange(store.TierM1, svcApp, "useragent", 0, math.MaxInt64, 10))
+			if len(rows) != 1 || rows[0].Value != "curl/8.4.0" {
+				t.Fatalf("user agents in rollup = %+v, want only curl/8.4.0", rows)
+			}
+		})
+	}
+}
+
 func TestSamplingHardCapsEventsPerSecond(t *testing.T) {
 	line := []byte(traefikLine("/", 200, 0))
 	// Retried when the five calls straddle a second boundary, which resets

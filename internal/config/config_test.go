@@ -13,7 +13,7 @@ var envKeys = []string{
 	"COLLECTOR_RETENTION_PERIOD_DAYS", "STORAGE_ENABLED", "STORAGE_REFRESH_RATE_SECONDS",
 	"STORAGE_VOLUMES_ENABLED", "STORAGE_VOLUMES_REFRESH_RATE_SECONDS", "HOST_MOUNT_PREFIX",
 	"TRAFFIC_ENABLED", "TRAFFIC_ACCESS_LOG_PATH", "TRAFFIC_PROXY_TYPE", "TRAFFIC_TOPN",
-	"TRAFFIC_IP_MODE", "TRAFFIC_SAMPLE_THRESHOLD", "TRAFFIC_RETENTION_1M_HOURS",
+	"TRAFFIC_IP_MODE", "TRAFFIC_EXCLUDE_USER_AGENTS", "TRAFFIC_SAMPLE_THRESHOLD", "TRAFFIC_RETENTION_1M_HOURS",
 	"TRAFFIC_RETENTION_1H_DAYS", "TRAFFIC_RETENTION_1D_DAYS", "GEOIP_ENABLED", "GEOIP_DB_URL",
 	"GEOIP_MAXMIND_LICENSE_KEY", "GEOIP_MAXMIND_EDITION", "GEOIP_REFRESH_DAYS",
 	"LOG_ARCHIVE_ENABLED", "LOG_ARCHIVE_DIR", "LOG_ARCHIVE_MAX_FILE_MB", "LOG_ARCHIVE_MAX_TOTAL_MB",
@@ -46,6 +46,24 @@ func wantErr(t *testing.T, target error) {
 	t.Helper()
 	if _, err := Load(false); !errors.Is(err, target) {
 		t.Fatalf("Load error = %v, want %v", err, target)
+	}
+}
+
+func TestLoadExcludedUserAgents(t *testing.T) {
+	setEnv(t, "TOKEN", "t", "PUSH_ENDPOINT", "https://example.com")
+	if rules := mustLoad(t, false).Traffic.ExcludedUserAgents; len(rules) != 0 {
+		t.Fatalf("default rules = %q, want none", rules)
+	}
+
+	t.Setenv("TRAFFIC_EXCLUDE_USER_AGENTS", `[" UptimeRobot/ ", "  ", "ping, Monitor"]`)
+	rules := mustLoad(t, false).Traffic.ExcludedUserAgents
+	if len(rules) != 2 || rules[0] != "uptimerobot/" || rules[1] != "ping, monitor" {
+		t.Fatalf("rules = %q, want [uptimerobot/ ping, monitor]", rules)
+	}
+
+	for _, invalid := range []string{`"UptimeRobot"`, `["UptimeRobot", 123]`, `[null]`, `null`} {
+		t.Setenv("TRAFFIC_EXCLUDE_USER_AGENTS", invalid)
+		wantErr(t, ErrInvalidExcludedUserAgents)
 	}
 }
 
