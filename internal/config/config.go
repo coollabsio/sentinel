@@ -66,25 +66,26 @@ func (m IPMode) String() string {
 // TrafficSettings configures the traffic-analytics subsystem, inert unless
 // Enabled (TRAFFIC_ENABLED).
 type TrafficSettings struct {
-	Enabled       bool
-	AccessLogPath string
-	ProxyType     string
-	TopN          uint32
-	IPMode        IPMode
-	// ExcludedUserAgents contains lowercased literal substrings.
-	ExcludedUserAgents []string
-	SampleThreshold    uint32
-	Retention1mHours   uint32
-	Retention1hDays    uint32
-	Retention1dDays    uint32
-	AnalyticsFile      string
-	GeoipEnabled       bool
+	Enabled          bool
+	AccessLogPath    string
+	ProxyType        string
+	TopN             uint32
+	IPMode           IPMode
+	SampleThreshold  uint32
+	Retention1mHours uint32
+	Retention1hDays  uint32
+	Retention1dDays  uint32
+	AnalyticsFile    string
+	GeoipEnabled     bool
 	// GeoipDbURL overrides the GeoIP source URL; "" keeps the default chain.
 	GeoipDbURL string
 	// GeoipMaxmindKey is "" when unset.
 	GeoipMaxmindKey     string
 	GeoipMaxmindEdition string
 	GeoipRefreshDays    uint32
+
+	// ExcludedUserAgents contains lowercased literal substrings.
+	ExcludedUserAgents []string
 }
 
 // LogArchiveSettings configures the container log archive (LOG_ARCHIVE_*),
