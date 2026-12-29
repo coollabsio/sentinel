@@ -108,6 +108,7 @@ Inert unless `TRAFFIC_ENABLED=true`. See [Traffic Analytics](#traffic-analytics)
 | `TRAFFIC_PROXY_TYPE` | `auto` | `traefik`, `caddy`, or `auto` (sniffs the format; Nginx is deferred) |
 | `TRAFFIC_TOPN` | `50` | Top-N cap per dimension (paths, countries, browsers, ...); overflow folds into a `__other__` row |
 | `TRAFFIC_IP_MODE` | `full` | How the `ip` dimension stores client IPs: `full`, `anonymized` (only the IPv4 /24 or IPv6 /48 network, as `1.2.3.0/24`), or `off` (no `ip` rows, and no city either). At start, Sentinel deletes stored `ip` rows that the mode does not allow, and with `off` also the stored cities. Unique-visitor counts always use a HyperLogLog sketch, which stores no IPs |
+| `TRAFFIC_EXCLUDE_USER_AGENTS` | `[]` | JSON array of case-insensitive literal User-Agent substrings, such as `["UptimeRobot", "Uptime-Kuma"]`. Matching requests are excluded before sampling and aggregation. The setting applies to new ingestion. |
 | `TRAFFIC_SAMPLE_THRESHOLD` | `0` (off) | Events/sec above which to start sampling under extreme load |
 | `TRAFFIC_RETENTION_1M_HOURS` | `48` | Safety net, **not** a queryable window — see note below |
 | `TRAFFIC_RETENTION_1H_DAYS` | `30` | How long hourly rollups are kept; this is your real fine-grained history |

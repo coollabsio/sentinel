@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"net/netip"
@@ -105,6 +106,29 @@ func (p *envParser) ipMode() IPMode {
 		p.fail(ErrInvalidIPMode)
 		return IPModeFull
 	}
+}
+
+func (p *envParser) excludedUserAgents() []string {
+	raw := nonEmpty("TRAFFIC_EXCLUDE_USER_AGENTS")
+	if raw == "" {
+		return nil
+	}
+	var patterns []*string
+	if err := json.Unmarshal([]byte(raw), &patterns); err != nil || patterns == nil {
+		p.fail(ErrInvalidExcludedUserAgents)
+		return nil
+	}
+	rules := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		if pattern == nil {
+			p.fail(ErrInvalidExcludedUserAgents)
+			return nil
+		}
+		if rule := strings.TrimSpace(*pattern); rule != "" {
+			rules = append(rules, strings.ToLower(rule))
+		}
+	}
+	return rules
 }
 
 // parseUint parses like Rust's unsigned FromStr, which allows one leading '+'.

@@ -86,6 +86,7 @@ type Service struct {
 	enricher           *Enricher
 	aggregator         *Aggregator
 	proxy              parser.ProxyType
+	excludedUserAgents []string
 	sampleThreshold    uint32
 	windowMS           int64
 	pollInterval       time.Duration
@@ -95,6 +96,7 @@ type Service struct {
 	sampleCount        uint32
 	// dropped counts lines skipped: undetectable, unparseable or sampled away.
 	dropped   atomic.Uint64
+	excluded  atomic.Uint64
 	processed atomic.Uint64
 }
 
@@ -117,6 +119,7 @@ func newServiceWithIntervals(cfg *config.Config, s *store.AnalyticsStore, geo Ge
 		enricher:           NewEnricher(geo, uaCacheCap),
 		aggregator:         NewAggregator(int(cfg.Traffic.TopN), cfg.Traffic.IPMode),
 		proxy:              parseProxyType(cfg.Traffic.ProxyType),
+		excludedUserAgents: cfg.Traffic.ExcludedUserAgents,
 		sampleThreshold:    cfg.Traffic.SampleThreshold,
 		windowMS:           windowMS,
 		pollInterval:       poll,
@@ -166,7 +169,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.drainOnce(lines)
 			bucket := s.currentBucket
 			s.flush(s.aggregator.TakeRollup(bucket), bucket)
-			slog.Info("traffic service stopped", "processed", s.processed.Load(), "dropped", s.dropped.Load())
+			slog.Info("traffic service stopped", "processed", s.processed.Load(), "dropped", s.dropped.Load(), "excluded", s.excluded.Load())
 			return
 		case <-poll.C:
 			lines = s.drainOnce(lines)
@@ -268,7 +271,7 @@ func (s *Service) takeClosedBucket(bucketNow int64) (int64, bool) {
 	return closed, true
 }
 
-// processLine detects (once), parses, samples, enriches and records a line.
+// processLine detects (once), parses, filters, samples, enriches and records a line.
 func (s *Service) processLine(line []byte) {
 	proxy := s.proxy
 	if proxy == parser.Auto {
@@ -284,7 +287,20 @@ func (s *Service) processLine(line []byte) {
 	}
 
 	ev, ok := parser.ParseLine(proxy, line)
-	if !ok || !s.admitSample() {
+	if !ok {
+		s.dropped.Add(1)
+		return
+	}
+	if ev.UserAgent != nil && len(s.excludedUserAgents) != 0 {
+		userAgent := strings.ToLower(*ev.UserAgent)
+		for _, pattern := range s.excludedUserAgents {
+			if strings.Contains(userAgent, pattern) {
+				s.excluded.Add(1)
+				return
+			}
+		}
+	}
+	if !s.admitSample() {
 		s.dropped.Add(1)
 		return
 	}

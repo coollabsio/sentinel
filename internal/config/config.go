@@ -15,6 +15,7 @@ var (
 	ErrInvalidEndpoint               = errors.New("PUSH_ENDPOINT must be a valid HTTP or HTTPS URL")
 	ErrInvalidPort                   = errors.New("PORT must be an integer between 1 and 65535")
 	ErrInvalidBindAddress            = errors.New("BIND_ADDRESS must be an IPv4 or IPv6 address")
+	ErrInvalidExcludedUserAgents     = errors.New("invalid TRAFFIC_EXCLUDE_USER_AGENTS: must be a JSON array of strings")
 	ErrInvalidIPMode                 = errors.New("invalid TRAFFIC_IP_MODE: must be full, anonymized, or off")
 	ErrMissingFluxCaPath             = errors.New("FLUX_CA_PATH environment variable is required when CONTROL_PLANE_ENABLED is true")
 	ErrInvalidFluxTrustBundleVersion = errors.New("FLUX_TRUST_BUNDLE_VERSION must be a positive integer")
@@ -82,6 +83,9 @@ type TrafficSettings struct {
 	GeoipMaxmindKey     string
 	GeoipMaxmindEdition string
 	GeoipRefreshDays    uint32
+
+	// ExcludedUserAgents contains lowercased literal substrings.
+	ExcludedUserAgents []string
 }
 
 // LogArchiveSettings configures the container log archive (LOG_ARCHIVE_*),
@@ -188,6 +192,7 @@ func Load(development bool) (*Config, error) {
 		ProxyType:           nonEmptyOr("TRAFFIC_PROXY_TYPE", "auto"),
 		TopN:                p.u32("TRAFFIC_TOPN", 50),
 		IPMode:              p.ipMode(),
+		ExcludedUserAgents:  p.excludedUserAgents(),
 		SampleThreshold:     p.u32NonNeg("TRAFFIC_SAMPLE_THRESHOLD", 0),
 		Retention1mHours:    p.u32("TRAFFIC_RETENTION_1M_HOURS", 48),
 		Retention1hDays:     p.u32("TRAFFIC_RETENTION_1H_DAYS", 30),
