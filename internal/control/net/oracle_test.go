@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/coollabsio/sentinel/internal/control"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // TestRenderingMatchesTheRustOracle runs testdata/cases.json through the Go

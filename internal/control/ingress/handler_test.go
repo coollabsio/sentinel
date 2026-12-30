@@ -11,8 +11,8 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control"
 	"github.com/coollabsio/sentinel/internal/control/controltest"
-	"github.com/coollabsio/sentinel/internal/protocol"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func ingressCommand(id string, request *controlv1.IngressReconcileRequest) *controlv1.Command {

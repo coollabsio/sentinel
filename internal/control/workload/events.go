@@ -15,7 +15,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control"
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // One `podman events` watcher for each Sentinel process (decision 0038 of

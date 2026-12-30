@@ -3,8 +3,8 @@ package flux
 import (
 	"testing"
 
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
 	"github.com/coollabsio/sentinel/internal/serdejson"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func eventJSON(t *testing.T, payload *event) string {

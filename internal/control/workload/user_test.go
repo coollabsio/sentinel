@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func userRequest(user string) *controlv1.WorkloadDeployRequest {

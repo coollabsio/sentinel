@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const maxUserPart = 32

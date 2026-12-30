@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // ParsePodmanContainers parses `podman ps --all --no-trunc --format json`.

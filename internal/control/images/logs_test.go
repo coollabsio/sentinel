@@ -12,9 +12,9 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control"
 	"github.com/coollabsio/sentinel/internal/control/controltest"
-	"github.com/coollabsio/sentinel/internal/protocol"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
 	"github.com/coollabsio/sentinel/internal/store"
+	"github.com/coollabsio/sentinel/protocol"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const managedContainerIDValue = "4f1c2b0e9d8a7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b"

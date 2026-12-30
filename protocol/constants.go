@@ -1,6 +1,13 @@
 // Package protocol holds the versions, capability names, and helpers of the
 // Sentinel control protocol. The generated messages live in controlv1.
+//
+// Coolify imports this package. Keep the exported names, and do not import
+// packages of internal/ here.
 package protocol
+
+// MaxMessageBytes is the limit of one gRPC message in both directions, on the
+// side of Sentinel and on the side of Coolify.
+const MaxMessageBytes = 16 * 1024 * 1024
 
 const (
 	ProtocolMin                 uint32 = 1

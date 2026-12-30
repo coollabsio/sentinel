@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/coollabsio/sentinel/internal/control"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
 	"github.com/coollabsio/sentinel/internal/store"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Version is the Sentinel version of test nodes.

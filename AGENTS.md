@@ -26,7 +26,7 @@ The shipped binaries are static: the Dockerfile builds with `CGO_ENABLED=0`. Do 
 
 ### Core services
 
-Each Rust crate became one Go package. Packages under `internal/` cannot be imported from outside this module.
+Each Rust crate became one Go package. Packages under `internal/` cannot be imported from outside this module. Coolify imports `protocol/`, so keep its exported names, and import nothing from `internal/` there.
 
 1. **API server** (`internal/api/`). A `net/http` server that exposes the metrics endpoints.
    - Its own router (`internal/api/router.go`) serves CPU, memory, disk, network, load, container and traffic routes. It replaces `ServeMux` because `ServeMux` redirects, decodes paths and writes 405 bodies differently from the Rust server.
@@ -55,7 +55,7 @@ The other packages:
 - `internal/traffic/`: the traffic subsystem. It is always compiled and gated at runtime by `TRAFFIC_ENABLED`.
 - `internal/logarchive/`: the container log archive.
 - `internal/control/`: the gRPC control agent, with one subpackage per feature (`net`, `ingress`, `workload`, `transfer`, `images` and others).
-- `internal/protocol/`: the generated `controlv1` gRPC code and the protocol constants. Regenerate it with `scripts/go-port/gen-proto.sh`. Do not edit the generated files.
+- `protocol/`: the public package of the control protocol, with the generated `controlv1` gRPC code and the protocol constants. Regenerate it with `scripts/go-port/gen-proto.sh`. Do not edit the generated files.
 - `internal/flux/` and `cmd/flux/`: the Flux connection broker, shipped as the `coollabsio/flux` image.
 - `internal/serdejson/`: JSON encoding that matches the byte output of Rust serde.
 - `internal/version/`: the release version and the build version.
@@ -117,7 +117,7 @@ The `VERSION` build argument sets `internal/version.Version` through `-ldflags -
 Coolify v5 installs host Sentinel from the `sentinel-host` entry of the CDN `versions.json` and upgrades every cluster to it
 automatically, without a Coolify release. Flux and the builder image change only with a Coolify release. So each
 host Sentinel release must work with the Flux, builder image, and Coolify API of the Coolify versions in use:
-- Keep `ProtocolMin` (`internal/protocol/constants.go`) at the oldest control protocol that released Flux versions
+- Keep `ProtocolMin` (`protocol/constants.go`) at the oldest control protocol that released Flux versions
   speak. Add a new protocol version instead of changing an old one, and keep old commands and message fields working.
 - A new feature that needs a new command, capability, or builder image works only with a new Coolify; the old
   behavior stays when Coolify does not send it.

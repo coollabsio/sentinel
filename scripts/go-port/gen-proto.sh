@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates internal/protocol/controlv1 from proto/control.proto.
+# Regenerates protocol/controlv1 from proto/control.proto.
 # Downloads protoc and builds the Go plugins into a temp dir outside the repo;
 # the .proto file is used unchanged (go_package comes from the M option).
 set -euo pipefail
@@ -10,9 +10,9 @@ PROTOC_GEN_GO_GRPC_VERSION=v1.6.2
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 module=github.com/coollabsio/sentinel
-pkg="$module/internal/protocol/controlv1"
+pkg="$module/protocol/controlv1"
 proto_dir="$repo/proto"
-out="$repo/internal/protocol/controlv1"
+out="$repo/protocol/controlv1"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -41,4 +41,4 @@ PATH="$tmp/bin:$PATH" "$tmp/protoc/bin/protoc" \
   --go-grpc_out="$repo" --go-grpc_opt="module=$module" --go-grpc_opt="Mcontrol.proto=$pkg;controlv1" \
   control.proto
 
-echo "generated: $(cd "$repo" && ls internal/protocol/controlv1/*.pb.go | tr '\n' ' ')"
+echo "generated: $(cd "$repo" && ls protocol/controlv1/*.pb.go | tr '\n' ' ')"

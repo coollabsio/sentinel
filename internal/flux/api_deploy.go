@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // The files of one deploy are at most 4 MiB, about 5.4 MiB as base64.

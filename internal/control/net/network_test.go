@@ -13,7 +13,7 @@ import (
 	"github.com/coollabsio/sentinel/internal/control"
 	"github.com/coollabsio/sentinel/internal/control/corrosion"
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const wireguardConfig = "[Interface]\nAddress = 10.240.0.2/32\nListenPort = 51820\nPrivateKey = private-secret\n\n[Peer]\nPublicKey = peer-a\nEndpoint = 192.0.2.3:51820\nAllowedIPs = 10.240.0.3/32, 100.64.1.0/24\nPersistentKeepalive = 25\n\n[Peer]\nPublicKey = peer-b\nEndpoint = 192.0.2.4:51820\nAllowedIPs = 10.240.0.4/32\nPersistentKeepalive = 25\n\n"

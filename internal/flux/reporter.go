@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
 	"github.com/coollabsio/sentinel/internal/serdejson"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Attempts to deliver a `connected` event, with a backoff of 1 s and 2 s.

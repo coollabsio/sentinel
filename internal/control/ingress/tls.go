@@ -25,7 +25,7 @@ import (
 	"github.com/coollabsio/sentinel/internal/control/corrosion"
 	"github.com/coollabsio/sentinel/internal/control/host"
 	"github.com/coollabsio/sentinel/internal/control/trust"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // HTTPS for the ingress. Certificates live in Corrosion: tls_certificates

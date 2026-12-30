@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/coollabsio/sentinel/internal/control"
-	"github.com/coollabsio/sentinel/internal/protocol"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // New builds the ingress unit of node: the ingress.reconcile and

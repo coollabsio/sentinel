@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Workload files (decision 0023): files and empty directories that Coolify

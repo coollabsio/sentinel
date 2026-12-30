@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
+	"github.com/coollabsio/sentinel/protocol"
 )
 
 func credentialErrorKind(t *testing.T, err error) CredentialErrorKind {

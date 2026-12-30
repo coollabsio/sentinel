@@ -12,8 +12,8 @@ import (
 	"github.com/coder/websocket"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func receiveTerminalInput(t *testing.T, outbound *Outbound) *v1.TerminalInput {

@@ -5,8 +5,8 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 type wireguardKeyRequest struct {

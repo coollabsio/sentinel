@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // LevelTrace is the slog level of tracing's TRACE, below slog.LevelDebug.

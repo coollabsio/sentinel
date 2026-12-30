@@ -18,8 +18,8 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/config"
 	"github.com/coollabsio/sentinel/internal/control/trust"
-	"github.com/coollabsio/sentinel/internal/protocol"
 	"github.com/coollabsio/sentinel/internal/store"
+	"github.com/coollabsio/sentinel/protocol"
 )
 
 const (

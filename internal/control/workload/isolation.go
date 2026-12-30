@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // The isolation options of a container: `--cap-add`, `--cap-drop`,

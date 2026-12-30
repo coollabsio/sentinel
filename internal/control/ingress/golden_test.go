@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // The files in testdata/rust were written by the Rust ingress for the same

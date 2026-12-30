@@ -19,7 +19,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control/corrosion"
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // TestIssuerOrdersFromPebble runs the certificate issuer against a real ACME

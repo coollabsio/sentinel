@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Workload secrets (decision 0008): values that a container reads as files

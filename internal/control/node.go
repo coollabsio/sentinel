@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/coollabsio/sentinel/internal/config"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Node is the host context that every unit of one Sentinel process shares.

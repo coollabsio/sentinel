@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // A v4 server of Coolify forwards the domains of a moved resource to the

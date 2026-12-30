@@ -19,8 +19,8 @@ import (
 	"github.com/coollabsio/sentinel/internal/control/logs"
 	"github.com/coollabsio/sentinel/internal/control/trust"
 	"github.com/coollabsio/sentinel/internal/control/volumes"
-	"github.com/coollabsio/sentinel/internal/protocol"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // CoreHandlers are the commands that the core runs itself.

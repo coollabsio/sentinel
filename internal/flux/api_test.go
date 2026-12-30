@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
+	"github.com/coollabsio/sentinel/protocol"
 )
 
 func (api *testAPI) raw(method, path, contentType, token, body string) testResponse {

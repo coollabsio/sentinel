@@ -22,6 +22,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY protocol ./protocol
 ARG TARGETOS
 ARG TARGETARCH
 # Sets internal/version.Version, shown by --version, in logs and by

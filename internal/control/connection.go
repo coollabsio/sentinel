@@ -21,13 +21,12 @@ import (
 	"github.com/coollabsio/sentinel/internal/config"
 	"github.com/coollabsio/sentinel/internal/control/host"
 	"github.com/coollabsio/sentinel/internal/control/trust"
-	"github.com/coollabsio/sentinel/internal/protocol"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (
 	connectTimeout = 10 * time.Second
-	messageLimit   = 16 * 1024 * 1024
 	// commandQueue is the number of commands received but not started. Each
 	// lane runs one at a time.
 	commandQueue = 64
@@ -249,7 +248,7 @@ func (a *Agent) Connect(ctx context.Context, assignment *Assignment) error {
 	defer cancelStream()
 	streamCtx = metadata.AppendToOutgoingContext(streamCtx, "authorization", "Bearer "+assignment.Credential)
 	stream, err := controlv1.NewAgentClient(conn).Stream(streamCtx,
-		grpc.MaxCallRecvMsgSize(messageLimit), grpc.MaxCallSendMsgSize(messageLimit))
+		grpc.MaxCallRecvMsgSize(protocol.MaxMessageBytes), grpc.MaxCallSendMsgSize(protocol.MaxMessageBytes))
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -469,7 +468,7 @@ func ConnectEndpoint(ctx context.Context, u *url.URL, tlsConfig config.ControlTL
 	}
 	conn, err := grpc.NewClient("passthrough:///"+net.JoinHostPort(hostname, port),
 		grpc.WithTransportCredentials(creds),
-		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(messageLimit), grpc.MaxCallSendMsgSize(messageLimit)))
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(protocol.MaxMessageBytes), grpc.MaxCallSendMsgSize(protocol.MaxMessageBytes)))
 	if err != nil {
 		return nil, ErrInvalidEndpoint
 	}

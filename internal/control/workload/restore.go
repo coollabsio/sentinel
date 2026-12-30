@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol"
+	"github.com/coollabsio/sentinel/protocol"
 )
 
 // One restore pass per boot brings back the Node state Coolify already

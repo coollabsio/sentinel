@@ -42,7 +42,7 @@ import (
 
 	"github.com/coollabsio/sentinel/internal/control/host"
 	"github.com/coollabsio/sentinel/internal/control/registry"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (

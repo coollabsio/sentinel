@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func roundTrip[M proto.Message](t *testing.T, message M, decoded M) {

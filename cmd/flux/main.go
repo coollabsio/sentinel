@@ -23,7 +23,8 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/coollabsio/sentinel/internal/flux"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (
@@ -181,8 +182,8 @@ func run() error {
 	go func() { internalAPI <- flux.ServeInternalAPI(internalListener, registry, internalToken) }()
 
 	options := []grpc.ServerOption{
-		grpc.MaxRecvMsgSize(flux.MaxMessageBytes),
-		grpc.MaxSendMsgSize(flux.MaxMessageBytes),
+		grpc.MaxRecvMsgSize(protocol.MaxMessageBytes),
+		grpc.MaxSendMsgSize(protocol.MaxMessageBytes),
 		grpc.ConnectionTimeout(flux.TLSHandshakeTimeout),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
 		// The h2 server of the Rust Flux never refused client pings.

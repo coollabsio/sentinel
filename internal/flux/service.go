@@ -15,14 +15,12 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (
 	handshakeTimeout = 10 * time.Second
-	// MaxMessageBytes is the gRPC message limit in both directions.
-	MaxMessageBytes = 16 * 1024 * 1024
 	// The size of a DownloadChunk.
 	downloadChunkBytes       = 1024 * 1024
 	heartbeatIntervalSeconds = 30

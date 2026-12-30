@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 func dockerfileBuild(target string) *controlv1.ImageBuildRequest {

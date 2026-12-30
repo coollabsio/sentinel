@@ -8,8 +8,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/coollabsio/sentinel/internal/protocol"
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	"github.com/coollabsio/sentinel/protocol"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (

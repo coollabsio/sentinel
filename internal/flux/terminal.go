@@ -12,7 +12,7 @@ import (
 	"sync"
 	"uuid"
 
-	v1 "github.com/coollabsio/sentinel/internal/protocol/controlv1"
+	v1 "github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 const (

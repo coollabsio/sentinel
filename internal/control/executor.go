@@ -11,8 +11,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/coollabsio/sentinel/internal/control/host"
-	"github.com/coollabsio/sentinel/internal/protocol/controlv1"
 	"github.com/coollabsio/sentinel/internal/store"
+	"github.com/coollabsio/sentinel/protocol/controlv1"
 )
 
 // Handler runs one command type.
