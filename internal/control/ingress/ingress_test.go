@@ -407,6 +407,30 @@ func TestRouteWritesRejectStaleRevisionsAndAreIdempotent(t *testing.T) {
 	if _, err := planRouteWrite(current, request(5, route("a.example.com", "web", 3001)), 10); err == nil || !strings.Contains(err.Error(), "different ingress routes") {
 		t.Fatalf("conflict: %v", err)
 	}
+	// A route of the same revision that replicates column by column is read
+	// again until it is complete.
+	partial := current
+	partial.routes = []storedRoute{stored("a.example.com", "web", 3001)}
+	partialReads := 0
+	partial.reread = func() (storedRoutes, error) {
+		partialReads++
+		return current, nil
+	}
+	if transaction, err := planRouteWrite(partial, request(5, routes...), 10); err != nil || transaction != nil || partialReads == 0 {
+		t.Fatalf("partial routes: %v %v reads=%d", transaction, err, partialReads)
+	}
+	// A conflicting route that stays after the retry limit still fails with
+	// the same message after the time for the replication.
+	conflict := current
+	conflict.routes = []storedRoute{stored("a.example.com", "web", 3001), stored("b.example.com", "api", 4000)}
+	conflictReads := 0
+	conflict.reread = func() (storedRoutes, error) {
+		conflictReads++
+		return conflict, nil
+	}
+	if _, err := planRouteWrite(conflict, request(5, routes...), 10); err == nil || !strings.Contains(err.Error(), "different ingress routes") || conflictReads == 0 {
+		t.Fatalf("real route conflict: %v reads=%d", err, conflictReads)
+	}
 	// An older revision is a stale writer.
 	if _, err := planRouteWrite(current, request(4, routes...), 10); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale: %v", err)
@@ -510,11 +534,35 @@ func TestNameWritesAreRevisionedIndependentlyOfRoutes(t *testing.T) {
 	if transaction, err := planRouteWrite(partial, req, 10); err != nil || transaction == nil {
 		t.Fatalf("%v %v", transaction, err)
 	}
+	// A name row of the same revision that replicates column by column is
+	// read again until it is complete.
+	partialRow := current
+	partialRow.names = []storedName{{namespace: "default", name: "web", workloadID: ""}, storedNameOf(req.Names[1])}
+	partialReads := 0
+	partialRow.reread = func() (storedRoutes, error) {
+		partialReads++
+		return current, nil
+	}
+	if transaction, err := planRouteWrite(partialRow, req, 10); err != nil || transaction != nil || partialReads == 0 {
+		t.Fatalf("partial name row: %v %v reads=%d", transaction, err, partialReads)
+	}
 	// A rename at the same revision conflicts; an older revision is stale.
 	renamed := proto.Clone(req).(*controlv1.IngressReconcileRequest)
 	renamed.Names[0].Name = "frontend"
 	if _, err := planRouteWrite(current, renamed, 10); err == nil || !strings.Contains(err.Error(), "different internal names") {
 		t.Fatalf("rename: %v", err)
+	}
+	// A conflicting name that stays after the retry limit still fails with
+	// the same message after the time for the replication.
+	conflict := current
+	conflict.names = []storedName{storedNameOf(req.Names[1]), {namespace: "default", name: "web", workloadID: "uuid-old"}}
+	conflictReads := 0
+	conflict.reread = func() (storedRoutes, error) {
+		conflictReads++
+		return conflict, nil
+	}
+	if _, err := planRouteWrite(conflict, req, 10); err == nil || !strings.Contains(err.Error(), "different internal names") || conflictReads == 0 {
+		t.Fatalf("real name conflict: %v reads=%d", err, conflictReads)
 	}
 	stale := current
 	stale.namesRevision = some(6)

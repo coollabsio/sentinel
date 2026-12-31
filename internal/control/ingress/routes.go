@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/coollabsio/sentinel/internal/control/corrosion"
 	"github.com/coollabsio/sentinel/internal/control/host"
@@ -20,6 +21,12 @@ const (
 	maxNames  = 10_000
 	// nodeNamespace holds Node WireGuard addresses, never workloads.
 	nodeNamespace = "nodes"
+
+	// routeConflictRetryInterval and routeConflictRetryLimit bound how long
+	// a row of the requested revision may still be replicating before a
+	// different stored row is a conflict.
+	routeConflictRetryInterval = 100 * time.Millisecond
+	routeConflictRetryLimit    = 2 * time.Second
 
 	routesQuerySQL = "SELECT r.host, r.path, r.workload_id, r.namespace, r.port, r.redirect_host, r.http_only, r.allow_http, r.temporary_redirect, r.noindex, r.strip_path, r.revision, COALESCE(o.options, '') FROM ingress_http_routes r LEFT JOIN ingress_route_options o ON o.host = r.host AND o.path = r.path AND o.revision = r.revision WHERE r.revision = (SELECT MAX(revision) FROM ingress_http_routes) ORDER BY r.host, r.path"
 	namesQuerySQL  = "SELECT namespace, name, workload_id, revision FROM workload_names WHERE revision = (SELECT MAX(revision) FROM workload_names) ORDER BY namespace, name"
@@ -226,12 +233,27 @@ func storedNameOf(name *controlv1.WorkloadName) storedName {
 }
 
 // storedRoutes are the routes and names at the highest stored revision of
-// each table. A nil revision means the table is empty.
+// each table. A nil revision means the table is empty. reread reads both
+// tables again after a conflict, because a row of one revision replicates
+// column by column.
 type storedRoutes struct {
 	revision      *uint64
 	routes        []storedRoute
 	namesRevision *uint64
 	names         []storedName
+	reread        func() (storedRoutes, error)
+}
+
+// routeConflictError is a stored row of the same revision that the request
+// does not have. It may be only partly replicated, so planRouteWrite
+// reads the tables again before it refuses the request.
+type routeConflictError struct {
+	revision uint64
+	table    string
+}
+
+func (e *routeConflictError) Error() string {
+	return fmt.Sprintf("Revision %d is already stored with different %s.", e.revision, e.table)
 }
 
 // tableNeedsWrite reports whether a table must be written to reach
@@ -263,7 +285,7 @@ func tableNeedsWrite[T comparable](table string, storedRevision *uint64, stored,
 	// row that the request does not have is a real conflict.
 	for row := range have {
 		if wanted[row] == 0 {
-			return false, fmt.Errorf("Revision %d is already stored with different %s.", revision, table)
+			return false, &routeConflictError{revision: revision, table: table}
 		}
 	}
 	return true, nil
@@ -284,7 +306,29 @@ func mapsEqual[T comparable](a, b map[T]int) bool {
 // planRouteWrite decides how to bring the route and name tables in
 // Corrosion to the requested revision. A nil transaction means Corrosion
 // already holds exactly this revision.
+//
+// A stored row of the requested revision can be partly replicated: its
+// revision arrived, but another column still has its old value. The tables
+// are read again for a short time before such a row is a conflict.
 func planRouteWrite(stored storedRoutes, request *controlv1.IngressReconcileRequest, now int64) ([]corrosion.Statement, error) {
+	for stop := time.Now().Add(routeConflictRetryLimit); ; {
+		transaction, err := planRouteWriteOnce(stored, request, now)
+		var conflict *routeConflictError
+		if !errors.As(err, &conflict) || stored.reread == nil || !time.Now().Before(stop) {
+			return transaction, err
+		}
+		time.Sleep(routeConflictRetryInterval)
+		reread := stored.reread
+		if stored, err = reread(); err != nil {
+			return nil, err
+		}
+		if stored.reread == nil {
+			stored.reread = reread
+		}
+	}
+}
+
+func planRouteWriteOnce(stored storedRoutes, request *controlv1.IngressReconcileRequest, now int64) ([]corrosion.Statement, error) {
 	var requestedRoutes []storedRoute
 	for _, route := range request.GetRoutes() {
 		requestedRoutes = append(requestedRoutes, storedRouteOf(route))
@@ -472,6 +516,17 @@ func parseStoredNames(rows []corrosion.Row, stored *storedRoutes) error {
 }
 
 func readStoredRoutes(ownerNodeIP string) (storedRoutes, error) {
+	stored, err := queryStoredRoutes(ownerNodeIP)
+	if err != nil {
+		return storedRoutes{}, err
+	}
+	stored.reread = func() (storedRoutes, error) {
+		return readStoredRoutes(ownerNodeIP)
+	}
+	return stored, nil
+}
+
+func queryStoredRoutes(ownerNodeIP string) (storedRoutes, error) {
 	rows, err := corrosion.Query(ownerNodeIP, routesQuerySQL)
 	if err != nil {
 		return storedRoutes{}, err
