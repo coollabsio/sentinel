@@ -47,7 +47,8 @@ import (
 )
 
 const (
-	issuerTick = 60 * time.Second
+	issuerTick          = 60 * time.Second
+	issuerCheckInterval = 5 * time.Second
 	// maxOrdersPerTick is how many hosts without a certificate the issuer
 	// gives to CertMagic in one tick. It keeps a large cluster below the
 	// CA's order rate limits while it ramps up.
@@ -429,6 +430,10 @@ type certIssuer struct {
 	mu sync.Mutex
 	// replacing holds the hosts whose certificate is being replaced.
 	replacing map[string]bool
+	// orderTimes holds when the issuer started an order for a host without
+	// a certificate, to limit new orders to maxOrdersPerTick in any
+	// issuerTick. It is kept when the issuer is rebuilt for new settings.
+	orderTimes []int64
 }
 
 func issuerIdentity(root string, settings issuerSettings) string {
@@ -545,7 +550,14 @@ func (c *certIssuer) manage(ctx context.Context, owner string, hosts []string, s
 	for _, state := range states {
 		byHost[state.host] = state
 	}
-	orders := 0
+	cutoff := now - int64(issuerTick/time.Second)
+	kept := c.orderTimes[:0]
+	for _, at := range c.orderTimes {
+		if at > cutoff {
+			kept = append(kept, at)
+		}
+	}
+	c.orderTimes = kept
 	for _, name := range hosts {
 		if _, ok := c.managed[name]; ok {
 			continue
@@ -555,7 +567,7 @@ func (c *certIssuer) manage(ctx context.Context, owner string, hosts []string, s
 			continue
 		}
 		hasCertificate := known && state.certificatePEM != ""
-		if !hasCertificate && orders >= maxOrdersPerTick {
+		if !hasCertificate && len(c.orderTimes) >= maxOrdersPerTick {
 			continue
 		}
 		if _, err := checkDNS(ctx, name, ingress); err != nil {
@@ -565,13 +577,13 @@ func (c *certIssuer) manage(ctx context.Context, owner string, hosts []string, s
 			}
 			continue
 		}
-		if !hasCertificate {
-			orders++
-		}
 		hostCtx, cancel := context.WithCancel(ctx)
 		if err := c.config.ManageAsync(hostCtx, []string{name}); err != nil {
 			cancel()
 			return err
+		}
+		if !hasCertificate {
+			c.orderTimes = append(c.orderTimes, now)
 		}
 		c.managed[name] = managedHost{hostCtx, cancel}
 	}
@@ -603,6 +615,18 @@ func (c *certIssuer) replace(names []string) {
 	}
 }
 
+// httpsHosts is the sorted set of hosts with a route that is not HTTP-only.
+func httpsHosts(routes storedRoutes) []string {
+	var hosts []string
+	for _, route := range routes.routes {
+		if !route.httpOnly {
+			hosts = append(hosts, route.host)
+		}
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
+}
+
 // tick brings the issuer in line with the settings and the routes. current
 // is the CertMagic setup between ticks.
 func tick(ctx context.Context, root string, current **certIssuer) error {
@@ -632,14 +656,7 @@ func tick(ctx context.Context, root string, current **certIssuer) error {
 	if err != nil {
 		return err
 	}
-	var hosts []string
-	for _, route := range routes.routes {
-		if !route.httpOnly {
-			hosts = append(hosts, route.host)
-		}
-	}
-	slices.Sort(hosts)
-	hosts = slices.Compact(hosts)
+	hosts := httpsHosts(routes)
 	rows, err := corrosion.Query(owner, statesQuerySQL)
 	if err != nil {
 		return err
@@ -651,7 +668,9 @@ func tick(ctx context.Context, root string, current **certIssuer) error {
 		return err
 	}
 	if *current == nil || (*current).identity != issuerIdentity(root, settings) {
+		var orderTimes []int64
 		if *current != nil {
+			orderTimes = (*current).orderTimes
 			(*current).stop()
 			*current = nil
 		}
@@ -659,6 +678,7 @@ func tick(ctx context.Context, root string, current **certIssuer) error {
 		if err != nil {
 			return err
 		}
+		next.orderTimes = orderTimes
 		*current = next
 	}
 	var ingress []netip.Addr
@@ -675,44 +695,87 @@ func tick(ctx context.Context, root string, current **certIssuer) error {
 	return nil
 }
 
-// runIssuer runs the issuer every issuerTick until ctx ends. It does
-// nothing on Nodes that are not the issuer.
+// issuerSnapshot is the issuer settings and HTTPS host set that the last
+// tick was given.
+type issuerSnapshot struct {
+	issuer   bool
+	identity string
+	hosts    []string
+}
+
+func sameSnapshot(a, b issuerSnapshot) bool {
+	return a.issuer == b.issuer && a.identity == b.identity && slices.Equal(a.hosts, b.hosts)
+}
+
+// observeIssuer reads the issuer settings and the routed HTTPS hosts
+// without writing anything. It reads no Corrosion rows on Nodes that are not
+// the issuer or have no TLS key.
+func observeIssuer(root string) (issuerSnapshot, error) {
+	settings, ok := readIssuer(root)
+	if !ok {
+		return issuerSnapshot{}, nil
+	}
+	snapshot := issuerSnapshot{issuer: true, identity: issuerIdentity(root, settings)}
+	if len(readKeys(root)) == 0 {
+		return snapshot, nil
+	}
+	identity, err := corrosion.ReadIdentity(root)
+	if err != nil || identity == nil {
+		return snapshot, err
+	}
+	routes, err := readStoredRoutes(identity.OwnerNodeIP)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.hosts = httpsHosts(routes)
+	return snapshot, nil
+}
+
+// runIssuer runs the issuer every issuerTick until ctx ends. Between those
+// ticks it checks every issuerCheckInterval whether the issuer settings or
+// the HTTPS hosts changed, and ticks at once when they did. It does nothing
+// on Nodes that are not the issuer.
 func runIssuer(ctx context.Context, root string) {
-	ticker := time.NewTicker(issuerTick)
-	defer ticker.Stop()
+	check := time.NewTicker(issuerCheckInterval)
+	defer check.Stop()
 	var current *certIssuer
 	defer func() {
 		if current != nil {
 			current.stop()
 		}
 	}()
+	var last issuerSnapshot
+	var lastTick time.Time
 	lastError := ""
-	for first := true; ; first = false {
-		if !first {
-			select {
-			case <-ctx.Done():
+	for ctx.Err() == nil {
+		snapshot, err := observeIssuer(root)
+		changed := err == nil && !sameSnapshot(snapshot, last)
+		if changed || time.Since(lastTick) >= issuerTick {
+			if changed {
+				last = snapshot
+			}
+			lastTick = time.Now()
+			err := tick(ctx, root, &current)
+			if ctx.Err() != nil {
 				return
-			case <-ticker.C:
+			}
+			switch {
+			case err == nil:
+				if lastError != "" {
+					slog.Info("the certificate issuer recovered")
+				}
+				lastError = ""
+			default:
+				if lastError != err.Error() {
+					slog.Warn("the certificate issuer could not run", "error", err)
+				}
+				lastError = err.Error()
 			}
 		}
-		if ctx.Err() != nil {
+		select {
+		case <-ctx.Done():
 			return
-		}
-		err := tick(ctx, root, &current)
-		if ctx.Err() != nil {
-			return
-		}
-		switch {
-		case err == nil:
-			if lastError != "" {
-				slog.Info("the certificate issuer recovered")
-			}
-			lastError = ""
-		default:
-			if lastError != err.Error() {
-				slog.Warn("the certificate issuer could not run", "error", err)
-			}
-			lastError = err.Error()
+		case <-check.C:
 		}
 	}
 }
