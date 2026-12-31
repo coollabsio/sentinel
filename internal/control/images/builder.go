@@ -17,6 +17,7 @@ package images
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -747,7 +748,7 @@ func validateLoad(request *controlv1.ImageLoadRequest) error {
 }
 
 // load loads the archive of a local build, then keeps the newest keep_tags
-// tags of its repository.
+// images of its repository.
 func load(root, podman string, request *controlv1.ImageLoadRequest) (*controlv1.ImageLoadResult, error) {
 	if err := validateLoad(request); err != nil {
 		return nil, err
@@ -797,45 +798,55 @@ func removeOldTags(podman, image string, keep int) {
 	}
 }
 
-// oldTags are the tags of repository beyond the newest keep, by creation
-// time. The image that was just loaded is never one of them.
+// oldTags are the tags of repository on every image beyond the newest keep, by
+// creation time. Builds from the cache give one image many tags. They share
+// its layers, so they stay together: any of them can wait for its deployment.
+// The image that was just loaded is always one of the kept images.
 func oldTags(images []any, repository, current string, keep int) []string {
-	type tag struct {
+	type tagged struct {
 		created int64
-		name    string
+		id      string
+		names   []string
 	}
 	prefix := repository + ":"
-	var tags []tag
+	var found []*tagged
+	byID := map[string]*tagged{}
 	for _, image := range images {
 		object, _ := image.(map[string]any)
-		created := jsonInt64(object["Created"])
+		id, _ := object["Id"].(string)
 		names, _ := object["Names"].([]any)
 		for _, name := range names {
-			if name, ok := name.(string); ok && strings.HasPrefix(name, prefix) {
-				tags = append(tags, tag{created, name})
+			name, ok := name.(string)
+			if !ok || !strings.HasPrefix(name, prefix) {
+				continue
+			}
+			// Podman lists an image once for each of its tags, each time with all names.
+			if byID[id] == nil {
+				byID[id] = &tagged{created: jsonInt64(object["Created"]), id: id}
+				found = append(found, byID[id])
+			}
+			if !slices.Contains(byID[id].names, name) {
+				byID[id].names = append(byID[id].names, name)
 			}
 		}
 	}
-	slices.SortStableFunc(tags, func(left, right tag) int {
+	slices.SortStableFunc(found, func(left, right *tagged) int {
 		if left.created != right.created {
-			if left.created > right.created {
-				return -1
-			}
-			return 1
+			return cmp.Compare(right.created, left.created)
 		}
-		return strings.Compare(right.name, left.name)
+		return strings.Compare(right.id, left.id)
 	})
 	var old []string
 	skip := max(keep-1, 0)
-	for _, t := range tags {
-		if t.name == current {
+	for _, image := range found {
+		if slices.Contains(image.names, current) {
 			continue
 		}
 		if skip > 0 {
 			skip--
 			continue
 		}
-		old = append(old, t.name)
+		old = append(old, image.names...)
 	}
 	return old
 }

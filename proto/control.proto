@@ -946,14 +946,14 @@ message ImageBuildResult {
 
 // Loads the archive of a finished local build (`image` "localhost/...") into
 // the Podman store of this Node and deletes the archive. A repeated request
-// succeeds when the image is already loaded. Then removes the oldest tags of
-// the same repository so that `keep_tags` remain; a tag that a container
-// uses stays.
+// succeeds when the image is already loaded. Then removes the oldest images of
+// the same repository so that `keep_tags` images remain, each with all its
+// tags; a tag that a container uses stays.
 message ImageLoadRequest {
   string build_id = 1;
   // The `image` of the build: "localhost/<repository>:<tag>".
   string image = 2;
-  // 1 to 100.
+  // How many images stay, 1 to 100.
   uint32 keep_tags = 3;
 }
 

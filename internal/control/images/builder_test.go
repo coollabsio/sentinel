@@ -1,6 +1,7 @@
 package images
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -414,5 +415,33 @@ func TestBuildsAValidStaticRootAndRejectsOthers(t *testing.T) {
 	dockerfile.StaticRoot = "dist"
 	if got := errText(validateBuild(dockerfile)); got != "A static build needs the railpack source type." {
 		t.Fatal(got)
+	}
+}
+
+func TestKeepsAllTagsOfTheNewestImages(t *testing.T) {
+	image := func(id, created string, names ...any) any {
+		return map[string]any{"Id": id, "Created": json.Number(created), "Names": names}
+	}
+	cached := image("new", "30", "localhost/app:a", "localhost/app:b", "localhost/app:c")
+	// Podman lists an image once for each of its tags.
+	images := []any{
+		cached, cached, cached,
+		image("middle", "20", "localhost/app:d"),
+		image("old", "10", "localhost/app:e", "localhost/app:f"),
+		image("other", "1", "localhost/other:a"),
+	}
+	for name, test := range map[string]struct {
+		current string
+		keep    int
+		old     []string
+	}{
+		"the oldest image goes with all its tags":      {"localhost/app:c", 2, []string{"localhost/app:e", "localhost/app:f"}},
+		"tags of the loaded image do not count":        {"localhost/app:c", 1, []string{"localhost/app:d", "localhost/app:e", "localhost/app:f"}},
+		"the loaded image stays when it is the oldest": {"localhost/app:f", 2, []string{"localhost/app:d"}},
+		"nothing goes below the limit":                 {"localhost/app:c", 3, nil},
+	} {
+		if old := oldTags(images, "localhost/app", test.current, test.keep); !slices.Equal(old, test.old) {
+			t.Errorf("%s: got %v, want %v", name, old, test.old)
+		}
 	}
 }

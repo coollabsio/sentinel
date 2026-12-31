@@ -7568,15 +7568,15 @@ func (x *ImageBuildResult) GetName() string {
 
 // Loads the archive of a finished local build (`image` "localhost/...") into
 // the Podman store of this Node and deletes the archive. A repeated request
-// succeeds when the image is already loaded. Then removes the oldest tags of
-// the same repository so that `keep_tags` remain; a tag that a container
-// uses stays.
+// succeeds when the image is already loaded. Then removes the oldest images of
+// the same repository so that `keep_tags` images remain, each with all its
+// tags; a tag that a container uses stays.
 type ImageLoadRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	BuildId string                 `protobuf:"bytes,1,opt,name=build_id,json=buildId,proto3" json:"build_id,omitempty"`
 	// The `image` of the build: "localhost/<repository>:<tag>".
 	Image string `protobuf:"bytes,2,opt,name=image,proto3" json:"image,omitempty"`
-	// 1 to 100.
+	// How many images stay, 1 to 100.
 	KeepTags      uint32 `protobuf:"varint,3,opt,name=keep_tags,json=keepTags,proto3" json:"keep_tags,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
