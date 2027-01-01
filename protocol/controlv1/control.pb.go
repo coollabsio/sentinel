@@ -7298,6 +7298,12 @@ type ImageBuildRequest struct {
 	// `git_https_token`. 1 to 64 ASCII letters, digits, `.`, `_`, or `-`. Needs
 	// `image.build.git_https_username.v1`.
 	GitHttpsUsername string `protobuf:"bytes,26,opt,name=git_https_username,json=gitHttpsUsername,proto3" json:"git_https_username,omitempty"`
+	// Lines in the format of `known_hosts`. With them, the builder refuses a host
+	// of `repository_url` whose SSH key is not in the lines. It trusts an unknown
+	// host of a submodule, but not a changed key of a host in the lines. Empty: no
+	// check. Only with `git_ssh_private_key`, at most 128 KiB. An older Sentinel
+	// or builder image ignores the field and does not check the key.
+	GitSshKnownHosts string `protobuf:"bytes,27,opt,name=git_ssh_known_hosts,json=gitSshKnownHosts,proto3" json:"git_ssh_known_hosts,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -7510,6 +7516,13 @@ func (x *ImageBuildRequest) GetFullHistory() bool {
 func (x *ImageBuildRequest) GetGitHttpsUsername() string {
 	if x != nil {
 		return x.GitHttpsUsername
+	}
+	return ""
+}
+
+func (x *ImageBuildRequest) GetGitSshKnownHosts() string {
+	if x != nil {
+		return x.GitSshKnownHosts
 	}
 	return ""
 }
@@ -11760,7 +11773,7 @@ const file_control_proto_rawDesc = "" +
 	"\n" +
 	"name_count\x18\x06 \x01(\x04R\tnameCount\x12\x1f\n" +
 	"\vtls_enabled\x18\a \x01(\bR\n" +
-	"tlsEnabled\"\xce\t\n" +
+	"tlsEnabled\"\xfd\t\n" +
 	"\x11ImageBuildRequest\x12\x19\n" +
 	"\bbuild_id\x18\x01 \x01(\tR\abuildId\x12#\n" +
 	"\rbuilder_image\x18\x02 \x01(\tR\fbuilderImage\x12%\n" +
@@ -11793,7 +11806,8 @@ const file_control_proto_rawDesc = "" +
 	"\x0fskip_submodules\x18\x17 \x01(\bR\x0eskipSubmodules\x12\x19\n" +
 	"\bskip_lfs\x18\x18 \x01(\bR\askipLfs\x12!\n" +
 	"\ffull_history\x18\x19 \x01(\bR\vfullHistory\x12,\n" +
-	"\x12git_https_username\x18\x1a \x01(\tR\x10gitHttpsUsername\x1a<\n" +
+	"\x12git_https_username\x18\x1a \x01(\tR\x10gitHttpsUsername\x12-\n" +
+	"\x13git_ssh_known_hosts\x18\x1b \x01(\tR\x10gitSshKnownHosts\x1a<\n" +
 	"\x0eBuildArgsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a?\n" +

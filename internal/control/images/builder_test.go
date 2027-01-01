@@ -140,6 +140,9 @@ func TestPassesTheGitOptionsToTheBuilder(t *testing.T) {
 	}
 }
 
+// knownHosts is the known_hosts file of runEntrypointGitSteps, when it is not empty.
+var knownHosts string
+
 // runEntrypointGitSteps runs the Git steps of the builder entrypoint with a
 // fake git that only records its calls, except `git config`, which the real
 // Git writes to a temporary home. Its checkout writes a .gitmodules, and
@@ -151,6 +154,9 @@ func runEntrypointGitSteps(t *testing.T, credential [2]string, flags ...string) 
 	credentials := filepath.Join(home, "git-credential")
 	must(t, os.Mkdir(credentials, 0o755))
 	must(t, os.WriteFile(filepath.Join(credentials, credential[0]), []byte(credential[1]), 0o644))
+	if knownHosts != "" {
+		must(t, os.WriteFile(filepath.Join(credentials, "known_hosts"), []byte(knownHosts), 0o644))
+	}
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git is not installed")
@@ -302,6 +308,43 @@ func TestAnUntrustedSourceUsesTheSshKeyOnlyForTheCommit(t *testing.T) {
 	}
 	if !strings.Contains(output, "Skipping Git LFS objects (the source is not trusted") {
 		t.Fatal(output)
+	}
+}
+
+func TestTheRepositoryNeedsAKnownHostKey(t *testing.T) {
+	key := strings.Join([]string{"-----BEGIN OPENSSH PRIVATE KEY-----", "a2V5", "-----END OPENSSH PRIVATE KEY-----"}, "\n")
+	credential, err := gitCredentialOf(&controlv1.ImageBuildRequest{GitSshPrivateKey: key, GitSshKnownHosts: "git.example.com ssh-ed25519 AAAA"})
+	must(t, err)
+	if files := credential.files(); len(files) != 2 || files[1] != (inputFile{"known_hosts", "git.example.com ssh-ed25519 AAAA\n"}) {
+		t.Fatalf("files = %v", files)
+	}
+	if _, err := gitCredentialOf(&controlv1.ImageBuildRequest{GitSshKnownHosts: "git.example.com ssh-ed25519 AAAA"}); err == nil {
+		t.Fatal("host keys without a private key are accepted")
+	}
+
+	// The fetch of the commit, then the LFS pull, which can use another host.
+	checks := func(flags ...string) []string {
+		log, _, home := runEntrypointGitSteps(t, [2]string{"ssh-key", "key"}, flags...)
+		var found []string
+		for _, line := range rustLines(log) {
+			if strings.Contains(line, " fetch ") || strings.Contains(line, " lfs pull") {
+				_, check, _ := strings.Cut(line, "StrictHostKeyChecking=")
+				check, _, _ = strings.Cut(check, " ")
+				if strings.Contains(line, "GlobalKnownHostsFile="+home+"/git-credential/known_hosts") {
+					check += " known"
+				}
+				found = append(found, check)
+			}
+		}
+		return found
+	}
+	if got := checks(); !slices.Equal(got, []string{"no", "no"}) {
+		t.Fatalf("without host keys = %v", got)
+	}
+	knownHosts = "git.example.com ssh-ed25519 AAAA"
+	t.Cleanup(func() { knownHosts = "" })
+	if got := checks(); !slices.Equal(got, []string{"yes known", "accept-new known"}) {
+		t.Fatalf("with host keys = %v", got)
 	}
 }
 

@@ -45,6 +45,8 @@ type gitCredential struct {
 	token    string
 	username string
 	key      string
+	// knownHosts has lines of known_hosts. Empty: the builder does not check the host key.
+	knownHosts string
 }
 
 func gitCredentialOf(request *controlv1.ImageBuildRequest) (gitCredential, error) {
@@ -58,13 +60,20 @@ func gitCredentialOf(request *controlv1.ImageBuildRequest) (gitCredential, error
 		}
 	}
 	token, key := request.GetGitHttpsToken(), request.GetGitSshPrivateKey()
+	knownHosts := request.GetGitSshKnownHosts()
+	if knownHosts != "" && key == "" {
+		return gitCredential{}, errors.New("SSH host keys need a Git SSH private key.")
+	}
+	if len(knownHosts) > maxKnownHostsBytes || strings.Contains(knownHosts, "\x00") {
+		return gitCredential{}, errors.New("The SSH host keys must be text of at most 128 KiB.")
+	}
 	switch {
 	case token == "" && key == "":
 		return gitCredential{kind: gitNone}, nil
 	case key == "" && validHTTPSToken(token):
 		return gitCredential{kind: gitHTTPSToken, token: token, username: username}, nil
 	case token == "" && validSSHPrivateKey(key):
-		return gitCredential{kind: gitSSHKey, key: key}, nil
+		return gitCredential{kind: gitSSHKey, key: key, knownHosts: knownHosts}, nil
 	case token == "":
 		return gitCredential{}, errors.New("The Git SSH private key is invalid.")
 	case key == "":
@@ -88,7 +97,11 @@ func (c gitCredential) files() []inputFile {
 		return files
 	case gitSSHKey:
 		// OpenSSH needs the final newline and no carriage returns.
-		return []inputFile{{"ssh-key", strings.TrimSpace(strings.ReplaceAll(c.key, "\r", "")) + "\n"}}
+		files := []inputFile{{"ssh-key", strings.TrimSpace(strings.ReplaceAll(c.key, "\r", "")) + "\n"}}
+		if c.knownHosts != "" {
+			files = append(files, inputFile{"known_hosts", strings.ReplaceAll(c.knownHosts, "\r", "") + "\n"})
+		}
+		return files
 	}
 	return nil
 }
@@ -291,7 +304,7 @@ func validateInlineDockerfile(request *controlv1.ImageBuildRequest) error {
 	gitFields := []string{
 		request.GetRepositoryUrl(), request.GetCommitSha(), request.GetBaseDirectory(),
 		request.GetDockerfilePath(), request.GetGitHttpsToken(), request.GetGitHttpsUsername(),
-		request.GetGitSshPrivateKey(),
+		request.GetGitSshPrivateKey(), request.GetGitSshKnownHosts(),
 	}
 	if request.GetSourceType() != "dockerfile" || slices.ContainsFunc(gitFields, func(field string) bool { return field != "" }) {
 		return errors.New("A build from an inline Dockerfile takes no repository.")

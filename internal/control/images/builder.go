@@ -66,6 +66,7 @@ const (
 	maxBuildVariables        = 128
 	maxBuildVariableBytes    = 64 * 1024
 	maxInlineDockerfileBytes = 128 * 1024
+	maxKnownHostsBytes       = 128 * 1024
 	apparmorProfile          = "coolify-buildkit"
 	apparmorProfilePath      = "etc/apparmor.d/coolify-buildkit"
 	defaultCachePercent      = 20

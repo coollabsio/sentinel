@@ -81,7 +81,15 @@ step() { printf '==> %s\n' "$*"; }
 # also covers its LFS endpoint `<path>.git/info/lfs`.
 # Sentinel mounts the credential at /run/coolify-git; the unit tests set another directory.
 git_credentials=${COOLIFY_GIT_CREDENTIALS:-/run/coolify-git}
-ssh_options='-o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+ssh_options='-o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=/dev/null'
+# With host keys from Coolify, the repository needs one of them. A submodule can
+# be on a host that Coolify does not know; its commit is pinned by the source.
+if [ -f "$git_credentials/known_hosts" ]; then
+  ssh_options="$ssh_options -o GlobalKnownHostsFile=$git_credentials/known_hosts"
+  repository_check=yes other_check=accept-new
+else
+  repository_check=no other_check=no
+fi
 key_ssh="ssh -i $git_credentials/ssh-key $ssh_options"
 if [ -f "$git_credentials/token" ]; then
   helper="!f() { test \"\$1\" = get || return 0; if test -f '$git_credentials/username'; then echo \"username=\$(cat '$git_credentials/username')\"; else echo username=x-access-token; fi; echo \"password=\$(cat '$git_credentials/token')\"; }; f"
@@ -98,9 +106,9 @@ if [ -f "$git_credentials/token" ]; then
 elif [ -f "$git_credentials/ssh-key" ]; then
   # An untrusted source uses the key only for the fetch of the commit below.
   if [ -n "$untrusted" ]; then
-    export GIT_SSH_COMMAND="ssh -o IdentityFile=none $ssh_options"
+    export GIT_SSH_COMMAND="ssh -o IdentityFile=none $ssh_options -o StrictHostKeyChecking=$other_check"
   else
-    export GIT_SSH_COMMAND="$key_ssh"
+    export GIT_SSH_COMMAND="$key_ssh -o StrictHostKeyChecking=$other_check"
   fi
 fi
 
@@ -122,7 +130,7 @@ if [ -n "$repository" ]; then
   git init --quiet "$source_dir"
   git -C "$source_dir" remote add origin "$repository"
   if [ -f "$git_credentials/ssh-key" ]; then
-    GIT_SSH_COMMAND="$key_ssh" git -C "$source_dir" "$@" fetch --quiet ${depth:+"$depth"} origin "$commit"
+    GIT_SSH_COMMAND="$key_ssh -o StrictHostKeyChecking=$repository_check" git -C "$source_dir" "$@" fetch --quiet ${depth:+"$depth"} origin "$commit"
   else
     git -C "$source_dir" "$@" fetch --quiet ${depth:+"$depth"} origin "$commit"
   fi

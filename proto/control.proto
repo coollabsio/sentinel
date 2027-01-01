@@ -937,6 +937,12 @@ message ImageBuildRequest {
   // `git_https_token`. 1 to 64 ASCII letters, digits, `.`, `_`, or `-`. Needs
   // `image.build.git_https_username.v1`.
   string git_https_username = 26;
+  // Lines in the format of `known_hosts`. With them, the builder refuses a host
+  // of `repository_url` whose SSH key is not in the lines. It trusts an unknown
+  // host of a submodule, but not a changed key of a host in the lines. Empty: no
+  // check. Only with `git_ssh_private_key`, at most 128 KiB. An older Sentinel
+  // or builder image ignores the field and does not check the key.
+  string git_ssh_known_hosts = 27;
 }
 
 message ImageBuildResult {
