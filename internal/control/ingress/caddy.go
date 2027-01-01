@@ -241,6 +241,10 @@ func renderCaddyConfigTrusting(routes []storedRoute, endpoints []liveEndpoint, l
 				// container restarts.
 				if len(dials) > 1 {
 					proxy["health_checks"] = obj{"passive": obj{"fail_duration": "5s", "max_fails": 1}}
+					// The address of a server that lost its power does not
+					// answer. Caddy waits 3 s for it by default, and each
+					// request to it waits again after fail_duration.
+					proxy["transport"] = obj{"protocol": "http", "dial_timeout": "1s"}
 				}
 				handle = append(handle, proxy)
 			}

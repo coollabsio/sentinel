@@ -685,6 +685,7 @@ func TestRendersLocalUpstreamsFirstWithPassiveHealthAndRoundRobin(t *testing.T) 
 	equalJSON(t, at(proxy, "upstreams"), `[{"dial":"100.64.0.8:3000"},{"dial":"100.64.0.10:3000"},{"dial":"100.64.1.7:3000"},{"dial":"100.64.2.9:3000"}]`)
 	equalJSON(t, at(proxy, "load_balancing"), `{"selection_policy":{"policy":"round_robin"},"try_duration":"5s","try_interval":"250ms"}`)
 	equalJSON(t, at(proxy, "health_checks"), `{"passive":{"fail_duration":"5s","max_fails":1}}`)
+	equalJSON(t, at(proxy, "transport"), `{"protocol":"http","dial_timeout":"1s"}`)
 	// The client Host header is passed through: no header rewrite.
 	if _, ok := proxy.(map[string]any)["headers"]; ok {
 		t.Fatal("the proxy must not rewrite headers")

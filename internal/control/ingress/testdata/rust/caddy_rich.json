@@ -317,6 +317,10 @@
                     "try_duration": "5s",
                     "try_interval": "250ms"
                   },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
+                  },
                   "upstreams": [
                     {
                       "dial": "100.64.0.10:3000"
@@ -358,6 +362,10 @@
                     },
                     "try_duration": "5s",
                     "try_interval": "250ms"
+                  },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
                   },
                   "upstreams": [
                     {
@@ -575,6 +583,10 @@
                     "try_duration": "5s",
                     "try_interval": "250ms"
                   },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
+                  },
                   "upstreams": [
                     {
                       "dial": "100.64.0.10:3000"
@@ -660,6 +672,10 @@
                     "try_duration": "5s",
                     "try_interval": "250ms"
                   },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
+                  },
                   "upstreams": [
                     {
                       "dial": "100.64.0.10:3000"
@@ -706,6 +722,10 @@
                     },
                     "try_duration": "5s",
                     "try_interval": "250ms"
+                  },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
                   },
                   "upstreams": [
                     {
@@ -864,6 +884,10 @@
                     "try_duration": "5s",
                     "try_interval": "250ms"
                   },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
+                  },
                   "upstreams": [
                     {
                       "dial": "100.64.0.10:3000"
@@ -906,6 +930,10 @@
                     "try_duration": "5s",
                     "try_interval": "250ms"
                   },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
+                  },
                   "upstreams": [
                     {
                       "dial": "100.64.0.10:3000"
@@ -947,6 +975,10 @@
                     },
                     "try_duration": "5s",
                     "try_interval": "250ms"
+                  },
+                  "transport": {
+                    "dial_timeout": "1s",
+                    "protocol": "http"
                   },
                   "upstreams": [
                     {
